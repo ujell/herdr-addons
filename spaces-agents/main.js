@@ -262,8 +262,9 @@ export default class Spaces extends View {
       this.ocLoading = true;
       try {
         const addresses = agents().filter(isOpencode).map((a) => a.address);
-        // A machine the list already shows as away isn't asked (or reported) again.
-        const away = (m) => this.machines.some((k) => k.name === m && k.state !== "connected");
+        // A machine the list already shows as away isn't asked (or reported) again;
+        // until the list has loaded, no other machine is.
+        const away = (m) => !this.machinesKnown || this.machines.some((k) => k.name === m && k.state !== "connected");
         const others = [...new Set(addresses.map(machineOf))].filter((m) => !m || !away(m));
         const results = await Promise.all(others.map(async (machine) => {
           if (!this.ocSessions.has(machine)) this.ocSessions.set(machine, new Map());
@@ -316,14 +317,15 @@ export default class Spaces extends View {
 
   modelBadge(t, model) {
     const full = [model?.providerID, model?.id].filter(Boolean).join("/");
-    return div().flex_none().max_w(110).truncate().px(5).py(1).rounded(4)
+    // It gives way before the name does.
+    return div().flex_initial().min_w(24).max_w(110).truncate().px(5).py(1).rounded(4)
       .bg(t.raised).text_size(10).text_color(t.muted).tooltip(full)
       .child(modelLabel(model));
   }
 
   refreshMachines(cx) {
     cx.spawn(async cx => {
-      try { const r = await hc(["machine", "ls", "--json"]); if (r.code === 0) this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary); } catch {}
+      try { const r = await hc(["machine", "ls", "--json"]); if (r.code === 0) { this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary); this.machinesKnown = true; } } catch {}
       cx.notify();
     });
   }
@@ -669,7 +671,15 @@ export default class Spaces extends View {
   withAgents(r, t) {
     const crew = this.crew.get(r.w.id) ?? [];
     if (!crew.length) return this.row(r, t);
-    const kids = crew.map((a) => ({ a, subs: this.tree(a.address), oc: this.ocJobs.get(a.address) ?? [] }));
+    // Most urgent first: needs you, done, working, then idle at the bottom; ties keep
+    // tab order. An agent counts as busy as its busiest helper, but a helper's done
+    // is only its own news, so it doesn't lift its parent.
+    const rank = ({ a, subs, oc }) => Math.max(RANK[a.status] ?? 0,
+      ...subs.map((s) => { const st = kidStatus(s.t, this.listed); return RANK[st === "done" ? "idle" : st] ?? 0; }),
+      ...oc.map((j) => RANK[j.status] ?? 0));
+    const kids = crew.map((a) => ({ a, subs: this.tree(a.address), oc: this.ocJobs.get(a.address) ?? [] }))
+      .map((k) => ({ ...k, rank: rank(k) }))
+      .sort((x, y) => y.rank - x.rank);
     const statuses = kids.flatMap(({ a, subs, oc }) => [a.status, ...subs.map((s) => kidStatus(s.t, this.listed)), ...oc.map((j) => j.status)]);
     const count = kids.reduce((n, k) => n + 1 + k.subs.length + k.oc.length, 0);
     const open = !this.agentsFolded.has(r.w.id);
@@ -694,7 +704,7 @@ export default class Spaces extends View {
       .cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click(() => run("pane.focus", { pane: a.pane }))
       .when(Boolean(pic), (el) => el.child(pic))
-      .child(div().flex_1().min_w(0).truncate().text_color(quiet ? t.muted : t.foreground).child(this.labels.get(a.address) ?? ""))
+      .child(div().flex_1().min_w(SIDE_MIN).truncate().text_color(quiet ? t.muted : t.foreground).child(this.labels.get(a.address) ?? ""))
       .when(Boolean(modelLabel(model)), (el) => el.child(this.modelBadge(t, model)))
       .when(a.since != null, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(this.now - a.since))))
       .child(statusMark(t, a.status));

@@ -12,7 +12,10 @@ Under each space, the panel adds:
 - **its agents**, with their program icon, the tab's name (or the agent's own
   title when the tab has no name), how long they've been in their state, and
   their status: a spinner while working, **Needs you** when blocked, a dot when
-  done, a ring when idle. Click one to focus it.
+  done, a ring when idle. They're sorted by state: needs you, done, working,
+  then idle at the bottom; agents in the same state keep their tab order. A
+  working sub-agent or subagent counts its parent as working. Click one to
+  focus it.
 - **sub-agent terminals**, in a tree under the agent that started them. Click
   one to focus or peek at it.
 - **OpenCode subagents**, under the OpenCode session that started them, with
