@@ -101,8 +101,8 @@ fixed hours (day from 7 to 17) and makes no network requests.
 Space colors and icons come from the shared `space.colors` and `space.icons`
 keys that a spaces sidebar mod may set; without them the defaults are used.
 
-The subagent animals need the [Agents panel with OpenCode
-subagents](../agents-opencode/README.md) mod in the same layout: it asks
+The subagent animals need the [Spaces with their
+agents](../spaces-agents/README.md) mod in the same layout: it asks
 OpenCode for subagents and shares them under the `opencode.subagents` key. The
 office makes no OpenCode requests of its own; without that mod there are no
 animals.

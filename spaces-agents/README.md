@@ -22,8 +22,7 @@ Under each space, the panel adds:
   the tab shows as the subagent, not as an agent of its own. OpenCode agents
   get a badge with their model too.
 
-OpenCode subagents work as in [agents-opencode](../agents-opencode/README.md),
-so this panel replaces it. While an OpenCode terminal is open and the Herdr
+While an OpenCode terminal is open and the Herdr
 window is in front, the mod asks the local OpenCode V2 service (`opencode api`)
 every three seconds for running subagent jobs, and reads session IDs from
 `hc get` terminal records. A session is fetched again only while it runs or
@@ -35,11 +34,9 @@ recognizes `opencode.exe` and the `opencode.cmd` npm shim. Terminals on other
 Herdr machines are asked through herdr-core while they're connected and run an
 OpenCode terminal. If an OpenCode can't be reached while it runs terminals, the panel
 header says so. The matched subagents are shared with other mods under the
-`opencode.subagents` key, as agents-opencode does, so the
-[Office](../office/README.md) mod keeps drawing them.
-
-`opencode.js` is a copy of agents-opencode's, so each mod installs on its own.
-`test/opencode-sync.test.js` fails when the two differ.
+`opencode.subagents` key (parent terminal address → its subagents' id, title,
+agent and status), written only when they change, so the
+[Office](../office/README.md) mod can draw them.
 
 A chevron after a space's name folds its agents away. Folded, it shows how many
 there are, in the color of the most urgent one. Folds are remembered. In the
@@ -47,7 +44,7 @@ narrow rail, spaces show only their overall status, as before.
 
 ## Install
 
-Use Herdr 0.1.21 or newer. From the root of the checkout, run the commands for
+Use Herdr 0.1.21 or newer, and OpenCode V2 for its subagents. From the root of the checkout, run the commands for
 your OS. They stop if the mod is already installed.
 
 **macOS / Linux**

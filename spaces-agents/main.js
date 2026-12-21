@@ -10,7 +10,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, run, openOverlay, exec, hc, home, checking, theme, shared, setShared, watchFolder, window, layout } from "herdr";
-// The same file as agents-opencode/opencode.js (test/opencode-sync.test.js keeps it so).
 import { childViewers, machineOf, matchJobs, modelLabel, readJobs, terminalModel, terminalSession } from "./opencode.js";
 
 const NO_JOBS = { jobs: [], records: {}, sessions: [], active: null };
@@ -86,7 +85,7 @@ export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
-// Shared with other mods (the office), as agents-opencode shares it:
+// Shared with other mods (the office):
 // { [parent terminal address]: [{ id, title, agent, status }] }.
 const SUBAGENTS = "opencode.subagents";
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };

@@ -31,7 +31,7 @@ const SWEAT_AFTER = 30 * 60 * 1000;
 const MUGS_AFTER = 60 * 60 * 1000;
 const PARTY_FINISHES = 3, PARTY_WINDOW = 5 * 60 * 1000, PARTY_LENGTH = 8 * 60 * 1000;
 const GRAD_BOW = 2500;
-// OpenCode subagents as pets (published by the agents-opencode mod): how many show per
+// OpenCode subagents as pets (published by the spaces-agents mod): how many show per
 // parent before "+N", how far apart they stand and how far behind their parent (sprite px).
 const SUBAGENTS = "opencode.subagents";
 const PETS_SHOWN = 4;
