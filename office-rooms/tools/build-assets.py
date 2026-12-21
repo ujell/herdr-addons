@@ -23,7 +23,7 @@ MARK = {"ansi1": "#d9649a", "ansi2": "#3fae6a", "ansi3": "#e3814f", "ansi4": "#5
         "ansi5": "#8b7cf6", "ansi6": "#22a99a", "plain": "#9aa0aa"}
 PEOPLE_PER_OUTFIT = 6
 # Animations the mod uses, with their frame time in ms (from characters.ANIMATIONS).
-PEOPLE_ANIMS = ("idle", "wave", "cheer", "walk", "run", "sleep")
+PEOPLE_ANIMS = ("idle", "wave", "cheer", "walk", "run", "sleep", "chat", "sip", "munch")
 
 
 def rgba(h):
@@ -95,7 +95,7 @@ def plant():
     return sprite(grid, {"g": "#6cbf6a", "G": "#4f9a50", "p": "#e08a68", "P": "#c46e50"})
 
 
-COUCH_SEATS = 2
+COUCH_SEATS = 3
 SEAT_W = 22
 
 
@@ -163,6 +163,84 @@ def floor_corridor():
             g[y][x] = "s"
     g[8] = ["s"] * w
     return sprite(["".join(r) for r in g], {"t": "#ece6da", "s": "#ddd5c4"}, outline=False)
+
+# ---------------------------------------------------------------- waiting room stations
+
+
+def coffee_machine():
+    """An espresso machine on a little cabinet (24 wide)."""
+    grid = [
+        "...mmmmmmmmmmmmmmmm.....",
+        "...mMMMMMMMMMMMMMMm.....",
+        "...mmmmmmmmmmmmmmmm.....",
+        "...mmglmmmmmmmmrmmm.....",
+        "...mmmmmmmmmmmmmmmm.....",
+        "...mmm.......mmmmmm.....",
+        "...mmm..dd...mmmmmm.....",
+        "...mmm..dd...mmmmmm.....",
+        "...mmm.......mmmmmm.....",
+        "...mmm.kkkk..mmmmmm.....",
+        "...mmmmkKKkmmmmmmmm.....",
+        "...MMMMMMMMMMMMMMMMM....",
+        "wwwwwwwwwwwwwwwwwwwwwwww",
+        "cccccccccccccccccccccccc",
+        "cCCCCCCCCCcCCCCCCCCCCCCc",
+        "cCccccccCCcCCccccccCCCCc",
+        "cCCCCCCCCCcCCCCCCCCCCCCc",
+        "cCCCCCCCCCcCCCCCCCCCCCCc",
+        "cCCCCCCCCCcCCCCCCCCCCCCc",
+        "cccccccccccccccccccccccc",
+    ]
+    return sprite(grid, {"m": "#5c6272", "M": "#454a58", "g": "#7fe08a", "l": "#ffd36a", "r": "#e0504a",
+                         "d": "#3a2418", "k": "#f4f6fa", "K": "#6b4226",
+                         "w": "#efe6d6", "c": "#b88a5a", "C": "#a07448"})
+
+
+def vending_machine():
+    """A snack machine: shelves of snacks behind glass (22 wide)."""
+    rows = ["bbbbbbbbbbbbbbbbbbbbbb", "bRRRRRRRRRRRRRRRRRRRRb", "bbbbbbbbbbbbbbbbbbbbbb"]
+    snacks = ["yyrrggyyrrbb", "oorryyggoobb", "ggyyoorrggyy", "rrbbyyoorrgg"]
+    for line in snacks:
+        rows.append("bGGGGGGGGGGGGGGbbbbbbb")
+        rows.append("bG" + "".join(c + c if False else c for c in line) + "GGbkkkkb")
+        rows.append("bG" + line + "GGbkPPkb")
+        rows.append("bGssssssssssssGbkkkkb" + "b")
+    rows += ["bGGGGGGGGGGGGGGbbbbbbb", "bddddddddddddddbbbbbbb", "bbbbbbbbbbbbbbbbbbbbbb", ".bb................bb."]
+    return sprite(rows, {"b": "#d64a4a", "R": "#ffe9a0", "G": "#cfe8f4", "s": "#a9c4d4",
+                         "y": "#f2c84b", "r": "#e0504a", "g": "#5fb86a", "o": "#e0904a", "k": "#3a3f4a",
+                         "P": "#7fe08a", "d": "#2f3542"})
+
+
+POD_W, POD_H = 36, 24
+POD_WINDOW = (11, 5, 14, 10)  # x, y, w, h inside the pod
+
+
+def pod(front):
+    """A sleeping pod. Back: the shell with a dark inside behind the window.
+    Front: only the window's rim and a glint, drawn over whoever sleeps in it."""
+    wx, wy, ww, wh = POD_WINDOW
+    g = []
+    for y in range(POD_H):
+        row = []
+        for x in range(POD_W):
+            inside = 2 <= x < POD_W - 2 and (y >= 2 or 6 <= x < POD_W - 6) and y < POD_H - 3
+            corner = (y < 4 and (x < 4 - y or x >= POD_W - 4 + y))
+            win = wx <= x < wx + ww and wy <= y < wy + wh
+            rim = (wx - 1 <= x < wx + ww + 1 and wy - 1 <= y < wy + wh + 1) and not win
+            if front:
+                c = "r" if rim else ("g" if win and (x, y) in ((wx + 2, wy + 1), (wx + 3, wy + 1), (wx + 2, wy + 2)) else ".")
+            elif not inside or corner:
+                c = "l" if (y >= POD_H - 3 and (x in (4, 5, POD_W - 6, POD_W - 5))) else "."
+            elif win:
+                c = "d"
+            elif rim:
+                c = "r"
+            else:
+                c = "S" if y > POD_H - 8 else "w"
+            row.append(c)
+        g.append("".join(row))
+    return sprite(g, {"w": "#eef0f6", "S": "#cfd4de", "d": "#2c3050", "r": "#8a90a8", "g": "#ffffff",
+                      "l": "#5c6272"}, outline=not front)
 
 # ---------------------------------------------------------------- the other building
 # Spaces on other machines work in a building of their own across the street:
@@ -295,6 +373,10 @@ def main():
     save_still("zzz", zzz(), sizes)
     save_still("floor-wood", floor_wood(), sizes)
     save_still("floor-corridor", floor_corridor(), sizes)
+    save_still("coffee-machine", coffee_machine(), sizes)
+    save_still("vending-machine", vending_machine(), sizes)
+    save_still("pod", pod(False), sizes)
+    save_still("pod-glass", pod(True), sizes)
     save_still("desk-metal", desk_metal(), sizes)
     save_still("monitor-off", monitor("off"), sizes)
     save_anim("monitor-on", [monitor("a"), monitor("b")], 400, sizes)

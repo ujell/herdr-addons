@@ -24,6 +24,8 @@ OUTLINE = "#3b2a2a"
 BASE_COLORS = {
     "e": "#3b2a2a", "w": "#ffffff", "m": "#c8564c", "p": "#4b5878", "P": "#38425c",
     "b": "#5b3a2c",
+    # A coffee cup and its coffee; a cookie.
+    "k": "#f4f6fa", "K": "#6b4226", "o": "#d99a48", "O": "#5b3a2c",
 }
 
 # ---------------------------------------------------------------- body parts
@@ -52,6 +54,10 @@ HEAD = [
 FACES = {
     "open": {},
     "blink": {9: ".......ss....ss......."},
+    # Mouth open (talking), and wide (chewing).
+    "talk": {11: "...ssrrsssmmsssrrss...", 12: "...sssssssmmsssssss..."},
+    "chew": {11: "...ssrrssmmmmssrrss..."},
+    "sip": {9: ".......ss....ss.......", 11: "...ssrrssssssssrrss..."},
 }
 
 # The torso without arms, from canvas row 16.
@@ -84,6 +90,41 @@ ARMS = {
         "cC",
         "ss",
     ], 0, 0),
+    # Holding a mug at the chest.
+    "cup": ([
+        ".c...",
+        "cC...",
+        "cC...",
+        "ssKKK",
+        "..kkk",
+        "..kkk",
+    ], 0, 0),
+    # The mug raised to the mouth.
+    "cup_up": ([
+        ".....KKK",
+        ".....kkk",
+        "....sskk",
+        "...cC...",
+        "..cC....",
+        ".cC.....",
+        "cC......",
+    ], 0, -7),
+    # A cookie in hand, then at the mouth.
+    "snack": ([
+        ".c...",
+        "cC...",
+        "cC...",
+        "ssooo",
+        "..oOo",
+    ], 0, 0),
+    "snack_up": ([
+        ".....ooo",
+        "....ssOo",
+        "...cC...",
+        "..cC....",
+        ".cC.....",
+        "cC......",
+    ], 0, -6),
     # Raised out and up beside the head, hand at eye height (a wave, a question, a cheer).
     "up": ([
         "ss....",
@@ -181,6 +222,22 @@ ANIMATIONS = {
     "cheer": (180, [
         {"arm_l": "up", "arm_r": "up2"}, {"arm_l": "up2", "arm_r": "up", "bob": 1},
         {"arm_l": "up", "arm_r": "up2"}, {"arm_l": "up2", "arm_r": "up", "bob": 1},
+    ]),
+    # Chatting on the sofa: seated, talking, a tilt of the head, a hand to make a point.
+    "chat": (200, [
+        {"legs": "sit"}, {"legs": "sit", "face": "talk"}, {"legs": "sit"}, {"legs": "sit", "face": "talk"},
+        {"legs": "sit", "head": (1, 0)}, {"legs": "sit", "head": (1, 0), "face": "talk", "arm_r": "pump"},
+        {"legs": "sit", "face": "blink"}, {"legs": "sit", "face": "talk"},
+    ]),
+    # Coffee: holding the cup, then a sip with eyes shut.
+    "sip": (220, [
+        {"arm_l": "cup"}, {"arm_l": "cup", "bob": 1}, {"arm_l": "cup"}, {"arm_l": "cup", "face": "blink"},
+        {"arm_l": "cup_up", "face": "sip"}, {"arm_l": "cup_up", "face": "sip"}, {"arm_l": "cup"}, {"arm_l": "cup", "bob": 1},
+    ]),
+    # A snack: a bite, chewing.
+    "munch": (200, [
+        {"arm_r": "snack"}, {"arm_r": "snack_up", "face": "chew"}, {"arm_r": "snack", "face": "chew"},
+        {"arm_r": "snack"}, {"arm_r": "snack", "face": "chew", "bob": 1}, {"arm_r": "snack"},
     ]),
     # Dozing on the couch: seated, eyes shut, a slow breath.
     "sleep": (160, [{"legs": "sit", "face": "blink", "bob": b} for b in (0, 0, 0, 0, 1, 1, 1, 1)]),

@@ -1,7 +1,8 @@
 // Office rooms: every space with agents is a room with a desk per agent, in the
 // space's color. Working agents sit at their desk; blocked ones wave with a "!";
 // done ones show a check. Idle agents get up, walk along the corridor at the
-// front and doze in the waiting room on the right, until they have work again.
+// front to the waiting room on the right (sofa, coffee, snacks, a sleeping pod),
+// until they have work again.
 // Spaces without agents are listed on the waiting room's whiteboard. Each other
 // machine has a building across the street, where its agents show only while
 // they work. An agent's clothes say which model it runs.
@@ -16,7 +17,8 @@ const ROOM_FLOOR = 50;    // rooms' floor rows 34..49, the corridor below
 const SCENE_H = 66;
 const DESK_TOP = 35;
 const SEAT_Y = 11;        // a person's top at a desk
-const SIT_Y = 16;         // on the couch
+const SIT_Y = 16;         // on the sofa
+const STAND_Y = 18;       // standing in the waiting room
 const CORRIDOR_Y = 37;    // walking in the corridor
 const COUCH_TOP = 28;
 const SLOT = 38;          // one desk
@@ -32,6 +34,19 @@ const SPEED = 5 / 120;    // walking, u per ms
 const TRIP_MS = 3000;     // no trip takes longer: farther ones go faster,
 const RUN_FROM = 1.6;     // and from this many times walking speed, they run
 const PERSON = [26, 28];
+
+// The waiting room's stations, added as more agents are idle, in an order picked
+// at random each time the office opens. Each has places (slots) for a few people:
+// x from the station's left, in u. What they do there: chat (or doze alone) on
+// the sofa, drink coffee, eat a snack, sleep in the pod.
+const STATIONS = {
+  sofa: { w: 80, slots: [3, 3 + SEAT_W, 3 + 2 * SEAT_W], y: SIT_Y },
+  coffee: { w: 72, slots: [-1, 47], y: STAND_Y },
+  snack: { w: 72, slots: [-1, 47], y: STAND_Y },
+  pod: { w: 42, slots: [9], y: 0 },
+};
+const POD_TOP = 47 - 26;    // the pod's picture stands on the floor
+const POD_WINDOW = [12, 6, 14, 10]; // its window in the picture: x, y, w, h
 
 // The sidebar's space colors, by stored name (shared "space.colors").
 const MARK = { ansi1: "#d9649a", ansi2: "#3fae6a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi6: "#22a99a" };
@@ -68,17 +83,18 @@ const AT_WORK = new Set(["working", "blocked"]);
 
 // For trying the scene without those agents: the "demo" prop adds made-up spaces
 // and agents, e.g. { "spaces": [{ "id": "d1", "name": "api", "machine": "box" }],
-// "agents": [{ "address": "box/t1", "space": "d1", "status": "working" }] }.
+// "agents": [{ "space": "d1", "status": "working" }] }; "only": true leaves out the
+// real ones.
 function demo() {
   const d = props()?.demo;
-  if (!d || typeof d !== "object") return { spaces: [], agents: [] };
+  if (!d || typeof d !== "object") return { spaces: [], agents: [], only: false };
   const sp = Array.isArray(d.spaces) ? d.spaces : [];
   const names = Object.fromEntries(sp.map((s) => [s.id, s.name]));
   const ag = (Array.isArray(d.agents) ? d.agents : []).map((a, i) => ({
     address: `demo/${i}`, pane: null, tab: null, tab_index: 1, tab_name: "demo", app: "demo", title: "demo",
     space_name: names[a.space] ?? a.space, ...a,
   }));
-  return { spaces: sp.map((s) => ({ machine: null, ...s })), agents: ag };
+  return { spaces: sp.map((s) => ({ machine: null, ...s })), agents: ag, only: d.only === true };
 }
 
 function hashOf(text) {
@@ -116,8 +132,14 @@ export default class OfficeRooms extends View {
     this.size = { width: 1200, height: 220 };
     this.spot = {};   // address -> "desk" | "couch", where they settled
     this.trip = {};   // address -> { to, pts, i, from, target, dur }
-    this.seat = {};   // address -> couch seat index
+    this.seat = {};   // address -> waiting room slot index
     this.started = false;
+    const order = Object.keys(STATIONS);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    this.order = order;
   }
 
   // Pictures are 4x or 6x: one art pixel is S logical px, 2S physical on a 2x display.
@@ -150,9 +172,9 @@ export default class OfficeRooms extends View {
   // the waiting room, and the spaces without agents for the whiteboard.
   plan() {
     const fake = demo();
-    const all = [...spaces(), ...fake.spaces];
+    const all = [...(fake.only ? [] : spaces()), ...fake.spaces];
     const machineOf = new Map(all.map((s) => [s.id, s.machine ?? null]));
-    const list = [...agents(), ...fake.agents].filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status));
+    const list = [...(fake.only ? [] : agents()), ...fake.agents].filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status));
     const bySpace = new Map();
     for (const a of list) {
       if (!bySpace.has(a.space)) bySpace.set(a.space, []);
@@ -170,7 +192,7 @@ export default class OfficeRooms extends View {
     return { list, rooms, free, machines: [...machines].map(([name, rooms]) => ({ name, rooms })) };
   }
 
-  // Where everything goes, in u, for a given number of couch seats.
+  // Where everything goes, in u, for a given number of waiting room places.
   // The other machines' buildings come after the waiting room and the street; their
   // x is relative to the annex's start until render knows where that is.
   layout(rooms, seats, machines) {
@@ -181,11 +203,19 @@ export default class OfficeRooms extends View {
       placed.push({ ...r, x, w });
       x += w + DIVIDER;
     }
-    const couches = Math.max(1, Math.ceil(seats / 2));
-    const couchW = SIZE.couch[0];
+    // Stations until there are places for everyone idle, then their slots.
     const waitX = x;
-    // Room for the couches and the whiteboard (at least 170 px, so 85 u at 2 px).
-    const waitMin = 6 + couches * (couchW + 4) + 85 + 12;
+    const stations = [];
+    let sx = waitX + 8, places = 0;
+    for (let k = 0; places < seats; k++) {
+      const kind = this.order[k % this.order.length];
+      const st = STATIONS[kind];
+      stations.push({ kind, x: sx, first: places, count: st.slots.length });
+      places += st.slots.length;
+      sx += st.w + 8;
+    }
+    // Room for the stations and the whiteboard (at least 170 px, so 85 u at 2 px).
+    const waitMin = sx - waitX + 85 + 12;
     const buildings = [];
     let ax = machines.length ? STREET : 0;
     for (const m of machines) {
@@ -200,10 +230,11 @@ export default class OfficeRooms extends View {
       buildings.push({ name: m.name, x: ax, w, rooms: inner });
       ax += w + STREET;
     }
-    return { placed, waitX, waitMin, couches, couchW, buildings, annexW: machines.length ? ax : 0 };
+    return { placed, waitX, waitMin, stations, buildings, annexW: machines.length ? ax : 0 };
   }
 
-  // Lowest free couch seat for everyone headed there; freed once they're back at a desk.
+  // Lowest free waiting room place for everyone headed there ("couch" below means
+  // any of them); freed once they're back at a desk.
   seats(list) {
     const want = new Set(list.filter((a) => a.status === "idle" || this.trip[a.address]?.to === "couch" || this.spot[a.address] === "couch").map((a) => a.address));
     for (const k of Object.keys(this.seat)) if (!want.has(k)) delete this.seat[k];
@@ -215,15 +246,15 @@ export default class OfficeRooms extends View {
       this.seat[k] = i;
       taken.add(i);
     }
-    return Math.max(2, ...Object.values(this.seat).map((i) => i + 1));
+    return Math.max(1, ...Object.values(this.seat).map((i) => i + 1));
   }
 
   // A walk from where they are to where they should be, along the corridor.
-  startTrip(addr, to, deskAt, couchAt, cx) {
+  startTrip(addr, to, deskAt, slotAt, cx) {
     const pts = to === "couch"
-      ? [{ x: deskAt.x, y: CORRIDOR_Y }, { x: couchAt.x, y: CORRIDOR_Y }, { x: couchAt.x, y: SIT_Y + 4 }, couchAt]
-      : [{ x: couchAt.x, y: CORRIDOR_Y }, { x: deskAt.x, y: CORRIDOR_Y }, deskAt];
-    const from = to === "couch" ? deskAt : couchAt;
+      ? [{ x: deskAt.x, y: CORRIDOR_Y }, { x: slotAt.x, y: CORRIDOR_Y }, { x: slotAt.x, y: slotAt.y + 4 }, slotAt]
+      : [{ x: slotAt.x, y: CORRIDOR_Y }, { x: deskAt.x, y: CORRIDOR_Y }, deskAt];
+    const from = to === "couch" ? deskAt : slotAt;
     let length = 0;
     pts.reduce((a, b) => { length += Math.hypot(b.x - a.x, b.y - a.y); return b; }, from);
     const speed = Math.max(SPEED, length / TRIP_MS);
@@ -269,13 +300,19 @@ export default class OfficeRooms extends View {
     const allRooms = [...lay.placed, ...lay.buildings.flatMap((b) => b.rooms)];
     const textSize = S === 3 ? 12 : 10;
 
-    // Desks and couch seats, in u.
+    // Desks and waiting room places, in u.
     const deskOf = {};
     for (const r of allRooms) {
       r.agents.forEach((a, i) => { deskOf[a.address] = { cx: r.x + 6 + i * SLOT + SLOT / 2, room: r, index: i }; });
     }
-    const couchX = (k) => lay.waitX + 6 + k * (lay.couchW + 4);
-    const seatAt = (i) => ({ x: couchX(Math.floor(i / 2)) + 3 + (i % 2) * SEAT_W, y: SIT_Y });
+    // Slot i: its station and where its person is.
+    const slotOf = (i) => {
+      const st = lay.stations.find((t) => i >= t.first && i < t.first + t.count) ?? lay.stations[0];
+      const def = STATIONS[st.kind];
+      const y = st.kind === "pod" ? POD_TOP + POD_WINDOW[1] - 3 : def.y;
+      return { st, x: st.x + def.slots[Math.min(i - st.first, def.slots.length - 1)], y };
+    };
+    const seatAt = (i) => { const o = slotOf(i); return { x: o.x, y: o.y }; };
     const deskAt = (addr) => ({ x: deskOf[addr].cx - PERSON[0] / 2, y: SEAT_Y });
 
     // Who goes where: idle to the couch, everyone else to their desk.
@@ -457,16 +494,42 @@ export default class OfficeRooms extends View {
         ...(free.length > shown.length ? [div().text_size(10).text_color("#7a7e8a").child(`+${free.length - shown.length} more`)] : []),
         ...(free.length ? [] : [div().text_size(10).text_color("#9a9eaa").child("every space is busy")]),
       ]));
-    for (let k = 0; k < lay.couches; k++) {
-      couchBack.push(this.img("couch", couchX(k), COUCH_TOP));
-      couchFront.push(this.img("couch-arms", couchX(k), COUCH_TOP));
+    for (const st of lay.stations) {
+      if (st.kind === "sofa") {
+        couchBack.push(this.img("couch", st.x, COUCH_TOP));
+        couchFront.push(this.img("couch-arms", st.x, COUCH_TOP));
+      } else if (st.kind === "coffee") {
+        back.push(this.img("coffee-machine", st.x + 23, 47 - SIZE["coffee-machine"][1]));
+      } else if (st.kind === "snack") {
+        back.push(this.img("vending-machine", st.x + 24, 47 - SIZE["vending-machine"][1]));
+      } else if (st.kind === "pod") {
+        couchBack.push(this.img("pod", st.x + 3, POD_TOP));
+        couchFront.push(this.img("pod-glass", st.x + 3, POD_TOP));
+      }
+    }
+    // Who's on the sofa: together they chat, alone they doze.
+    const onSofa = {};
+    for (const [addr, i] of Object.entries(this.seat)) {
+      if (this.spot[addr] !== "couch" || this.trip[addr]) continue;
+      const st = slotOf(i).st;
+      if (st.kind === "sofa") onSofa[st.x] = (onSofa[st.x] ?? 0) + 1;
+    }
+    // A speech bubble over a chatting sofa, its words changing by themselves.
+    for (const st of lay.stations) {
+      if (st.kind !== "sofa" || (onSofa[st.x] ?? 0) < 2) continue;
+      over.push(this.box(st.x + 25, 9, 30, 8).flex().items_center().justify_center().child(
+        div().px(1.5 * S).h(7 * S).flex().items_center().bg("#ffffff").border_1().border_color(OUTLINE).rounded(3 * S)
+          .text_size(Math.max(9, textSize - 2)).text_color("#4a3a30").whitespace_nowrap()
+          .frames(["…", "haha", "…", "no way!", "…", "same", "…", "did you see the diff?", "…", "lol"], 1400)));
     }
     back.push(this.img("plant", lay.waitX + waitW - 14, 37));
 
     // People.
-    const person = (a, name, pos, dur) => {
+    // rel: pos is inside a box of its own (the pod's window), not the scene.
+    const person = (a, name, pos, dur, rel = false) => {
       const [w, h] = SIZE[name];
-      return div().id(`p-${a.address}`).absolute().left(this.ox + pos.x * S).top(this.oy + pos.y * S).w(w * S).h(h * S)
+      const [ox, oy] = rel ? [0, 0] : [this.ox, this.oy];
+      return div().id(`p-${a.address}`).absolute().left(ox + pos.x * S).top(oy + pos.y * S).w(w * S).h(h * S)
         .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
         .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${a.status}`)
         .on_click(() => openTab(a))
@@ -479,16 +542,30 @@ export default class OfficeRooms extends View {
       // Only the poses they can switch to next (each loaded picture costs memory):
       // at a desk, any desk pose and the way out; on the couch, the way back.
       const remote = deskOf[a.address].room.remote;
-      const next = remote ? ["idle", "wave"] : this.spot[a.address] === "couch" ? ["walk", "run", "idle"]
-        : ["idle", "wave", "cheer", "walk", "run", "sleep"].filter((n) => n !== "walk" || !this.trip[a.address]?.run);
+      const headed = this.trip[a.address]?.to === "couch" ? ["chat", "sleep", "sip", "munch"] : [];
+      const next = remote ? ["idle", "wave"] : this.spot[a.address] === "couch" && !this.trip[a.address] ? ["walk", "run", "idle"]
+        : ["idle", "wave", "cheer", "walk", "run", ...headed];
       for (const anim of next) preload.add(`${who}-${anim}`);
       const trip = this.trip[a.address];
       if (trip) {
         walkers.push(person(a, `${who}-${trip.run ? "run" : "walk"}`, trip.target, trip.dur));
       } else if (this.spot[a.address] === "couch") {
-        const at = seatAt(this.seat[a.address] ?? 0);
-        onCouch.push(person(a, `${who}-sleep`, at, 1));
-        over.push(this.bobbing("zzz", at.x + 19, 10, 3, 1600));
+        const slot = slotOf(this.seat[a.address] ?? 0);
+        const at = { x: slot.x, y: slot.y };
+        const kind = slot.st.kind;
+        const doing = kind === "coffee" ? "sip" : kind === "snack" ? "munch"
+          : kind === "sofa" && onSofa[slot.st.x] > 1 ? "chat" : "sleep";
+        if (kind === "pod") {
+          // In the pod only the face shows, through its window.
+          const [wx, wy, ww, wh] = POD_WINDOW;
+          const px = slot.st.x + 3 + wx, py = POD_TOP + wy;
+          onCouch.push(this.box(px, py, ww, wh).overflow_hidden().child(
+            person(a, `${who}-sleep`, { x: at.x - px, y: at.y - py }, 1, true)));
+          over.push(this.bobbing("zzz", px + ww - 2, POD_TOP - 4, 3, 1600));
+        } else {
+          onCouch.push(person(a, `${who}-${doing}`, at, 1));
+          if (doing === "sleep") over.push(this.bobbing("zzz", at.x + 19, 10, 3, 1600));
+        }
         const room = deskOf[a.address].room;
         over.push(this.box(at.x + 1, 48, SEAT_W - 1, 5).flex().items_center().child(
           div().max_w((SEAT_W - 1) * S).px(1.5 * S).rounded(2 * S).bg(room.color).border_1().border_color(OUTLINE)

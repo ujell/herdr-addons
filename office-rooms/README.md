@@ -6,10 +6,12 @@ the space's color, with a desk per agent.
 - Working agents sit at their desk, and their laptop blinks.
 - Blocked agents wave with a red "!".
 - Done agents show a green check.
-- Idle agents get up, walk along the corridor at the front, and doze on a couch
-  in the waiting room, with a tag in their space's color. When they have work
-  again, they walk back. No trip takes more than 3 seconds: from far rooms they
-  run.
+- Idle agents get up and walk along the corridor at the front to the waiting
+  room, with a tag in their space's color. It grows with them: a sofa (where
+  they chat, or doze when alone), a coffee machine, a snack machine and a
+  sleeping pod turn up as needed, in a different order each time the office
+  opens. When they have work again, they walk back. No trip takes more than 3
+  seconds: from far rooms they run.
 - Spaces without agents are listed on the waiting room's whiteboard.
 - Each other Herdr machine has a brick building of its own across the street,
   with desktop computers. Its agents show up there only while they work or
