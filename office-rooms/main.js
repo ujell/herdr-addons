@@ -43,9 +43,11 @@ const WAIT_EXTRA = 60;       // room the waiting room gets beyond what it needs,
 const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
 const STARTED = "opencode.started";   // OpenCode sessions' start, from the spaces mod
 const SEEN = "office-rooms.seen";      // when this office first saw each other agent
-// Minutes into a session at which the desk gets messier: papers, a mug, books
-// and a phone, a folder under the books.
-const CLUTTER_AT = [20, 60, 120, 240];
+const TOKENS = "opencode.tokens";      // OpenCode sessions' tokens, from the spaces mod
+// How messy a desk gets, level 1 to 6, by the session's tokens or, without
+// them, by its minutes.
+const CLUTTER_TOKENS = [100e3, 400e3, 1e6, 2.5e6, 6e6, 15e6];
+const CLUTTER_MINUTES = [10, 30, 60, 120, 180, 300];
 const MONO = "Geist Mono";   // Herdr's own monospace font, for the boards
 const BREAK_MS = 12000;      // how often someone on a break may get up for something else
 const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
@@ -258,15 +260,18 @@ export default class OfficeRooms extends View {
     if (key !== this.clutterKey) { this.clutterKey = key; cx.notify(); }
   }
 
-  // 0 to 4: how messy the agent's desk is, by how long its session has run (an
-  // OpenCode session's own start, else when the office first saw the agent; a
-  // demo agent may give "age" in minutes).
+  // 0 to 6: how messy the agent's desk is, by the tokens its OpenCode session
+  // used, else by how long its session has run (OpenCode's own start, else when
+  // the office first saw the agent). A demo agent may give "tokens" or "age"
+  // in minutes.
   clutterOf(a) {
+    const tokens = Number.isFinite(a.tokens) ? a.tokens : (shared(TOKENS) ?? {})[a.address];
+    if (Number.isFinite(tokens)) return CLUTTER_TOKENS.filter((t) => tokens >= t).length;
     const now = Date.now();
     const started = Number.isFinite(a.age) ? now - a.age * 60000
       : (shared(STARTED) ?? {})[a.address] ?? this.seen?.[a.address] ?? now;
     const minutes = (now - started) / 60000;
-    return CLUTTER_AT.filter((m) => minutes >= m).length;
+    return CLUTTER_MINUTES.filter((m) => minutes >= m).length;
   }
 
   // Pictures are 4x or 6x: one art pixel is S logical px, 2S physical on a 2x display.
@@ -606,19 +611,32 @@ export default class OfficeRooms extends View {
           .text_color(big === null ? "#ffb84a" : "#ff9a3c").whitespace_nowrap(),
       ]);
 
-    // The desk's clutter: papers, later books (on a folder), a mug and a phone.
-    // On a laptop desk the mug and phone go right of it; with a monitor on the
-    // right, they go in the middle.
-    const clutter = (a, cxU, screen) => {
+    // The desk's clutter, by level: papers; a mug; books and a phone; a folder
+    // under the books and a pile of books behind the desk; a tall stack of paper,
+    // a second pile and paper balls on the floor; a higher pile, another mug and
+    // more paper balls. On a laptop desk the mugs and phone go right of it; with
+    // a monitor on the right, they go in the middle. Piles go in `behind`.
+    const clutter = (a, cxU, screen, behind) => {
       const level = this.clutterOf(a);
       const out = [];
       if (level >= 4) out.push(this.img("clutter-folder", cxU - 17, DESK_TOP - 3));
       if (level >= 3) out.push(this.img("clutter-books", cxU - 16, DESK_TOP - (level >= 4 ? 7 : 5)));
       else if (level >= 1) out.push(this.img("clutter-papers", cxU - 17, DESK_TOP - 3));
-      const [mugX, phoneX] = screen === "monitor" ? [cxU - 6, cxU] : [cxU + 8, cxU + 9];
-      if (level >= 2) out.push(this.img("clutter-mug", mugX, DESK_TOP - 4));
+      const monitor = screen === "monitor";
+      const [mugX, phoneX] = monitor ? [cxU - 6, cxU] : [cxU + 8, cxU + 9];
+      if (level >= 5) out.push(this.img("clutter-stack", monitor ? cxU - 6 : cxU + 7, DESK_TOP - 7));
+      if (level >= 6) out.push(this.img("clutter-mug2", monitor ? cxU - 1 : cxU + 12, DESK_TOP - 4));
+      if (level >= 2) out.push(this.img("clutter-mug", level >= 5 ? (monitor ? cxU - 9 : cxU + 4) : mugX, DESK_TOP - 4));
       // Beside a laptop the phone lies in front of the mug, to stay on the desk.
-      if (level >= 3) out.push(this.img("clutter-phone", phoneX, screen === "monitor" ? DESK_TOP - 1 : DESK_TOP));
+      if (level >= 3) out.push(this.img("clutter-phone", phoneX, monitor ? DESK_TOP - 1 : DESK_TOP));
+      // On the floor behind the desk, by the wall, they rise above it either side of the chair.
+      const pile = (name, x) => behind.push(this.img(name, x, 37 - SIZE[name][1]));
+      if (level >= 4) pile(level >= 6 ? "book-pile-high" : "book-pile-low", cxU - 19);
+      if (level >= 5) pile("book-pile-low", cxU + 10);
+      // Paper balls that missed the bin, on the floor in front of the desk.
+      const balls = level >= 6 ? 4 : level >= 5 ? 2 : 0;
+      const h = hashOf(a.address);
+      for (let k = 0; k < balls; k++) out.push(this.img("clutter-ball", cxU - 18 + ((h >>> (k * 3)) % 36), 46 - (k % 2)));
       return { items: out, level };
     };
     // A small sticker on the desk's front with who provides the agent's model.
@@ -643,13 +661,13 @@ export default class OfficeRooms extends View {
       // (The other building's rooms are drawn with it, below.)
       r.agents.forEach((a) => {
         const d = deskOf[a.address];
+        const mess = clutter(a, d.cx, "laptop", chairs);
         chairs.push(this.img(chairName, d.cx - 9, 21));
         // Clicking the desk opens the agent's tab (Herdr only clicks elements with an id).
         desks.push(this.box(d.cx - 17, DESK_TOP - 1, SIZE.desk[0], SIZE.desk[1]).id(`desk-${a.address}`)
           .cursor_pointer().tooltip(`${a.space_name} · ${a.tab_name || `tab ${a.tab_index}`}`)
           .on_click(() => openTab(a)).child(image(this.pic("desk")).size_full()));
         desks.push(providerTag(a, d.cx));
-        const mess = clutter(a, d.cx, "laptop");
         desks.push(...mess.items);
         // Flowers on some desks, until the mug needs the room.
         const h = hashOf(a.address);
@@ -761,6 +779,7 @@ export default class OfficeRooms extends View {
         const chairName = `chair-${MARK_KEYS.find((k) => MARK[k] === r.color) ?? "plain"}`;
         r.agents.forEach((a) => {
           const d = deskOf[a.address];
+          const mess = clutter(a, d.cx, st.screen, chairs);
           chairs.push(this.img(chairName, d.cx - 9, 21));
           desks.push(this.box(d.cx - 17, DESK_TOP - 1, SIZE[st.desk][0], SIZE[st.desk][1]).id(`desk-${a.address}`)
             .cursor_pointer().tooltip(`${name} on ${b.name}`).on_click(() => openTab(a))
@@ -770,7 +789,7 @@ export default class OfficeRooms extends View {
           desks.push(st.screen === "monitor" ? this.img(on ? "monitor-on" : "monitor-off", d.cx + 5, DESK_TOP - 10)
             : this.img(on ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
           desks.push(providerTag(a, d.cx));
-          desks.push(...clutter(a, d.cx, st.screen).items);
+          desks.push(...mess.items);
           if (a.status === "blocked") over.push(this.bobbing("bubble-alert", d.cx + 6, 1, 1, 700));
         });
       }

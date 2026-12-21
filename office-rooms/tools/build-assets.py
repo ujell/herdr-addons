@@ -79,10 +79,29 @@ def clutter(kind):
                   {"r": "#e0504a", "b": "#4a6cc0", "y": "#f2c84b", "g": "#5fb86a"}),
         "phone": (["kkkkk", "kuukk"], {"k": "#2b2d36", "u": "#7fe0ff"}),
         "folder": ([".ff......", "fffffffff", "fffffffff"], {"f": "#e8c070"}),
+        "stack": ([".wwwwwww.", "WWWWWWWW.", ".wwwwwwww", "WWWWWWWW.", "wwwwwwww.", "WWWWWWWWW"],
+                  {"w": "#fbfaf6", "W": "#d8d4ca"}),
+        "ball": ([".ww.", "wWww", "wwWw", ".ww."], {"w": "#fbfaf6", "W": "#c8c2b4"}),
+        "mug2": (["mmmm.", "mmmmm", "mmmmm", "mmm.."], {"m": "#5b8def"}),
     }
     rows, colors = grids[kind]
     width = max(len(r) for r in rows)
     return sprite([r.ljust(width, ".") for r in rows], colors)
+
+
+def book_pile(rows):
+    """Books stacked on the floor, each a little off the last."""
+    colors = "rbygpo"
+    g = []
+    for i in range(rows):
+        c = colors[(i * 5 + rows) % len(colors)]
+        off = (i * 7 + rows) % 2
+        width = 7 - (i % 2)
+        row = "." * off + c * width
+        g.append(row.ljust(8, "."))
+        g.append(row.replace(c, c.upper()).ljust(8, "."))
+    return sprite(g, {"r": "#e0504a", "R": "#b83a36", "b": "#4a6cc0", "B": "#36529a", "y": "#f2c84b", "Y": "#c9a032",
+                      "g": "#5fb86a", "G": "#3f8a4a", "p": "#a070d0", "P": "#7a50a8", "o": "#f08a4a", "O": "#c46a32"})
 
 
 def chair_back(color):
@@ -796,8 +815,10 @@ def main():
 
     # Furniture.
     save_still("desk", desk(), sizes)
-    for kind in ("papers", "mug", "books", "phone", "folder"):
+    for kind in ("papers", "mug", "books", "phone", "folder", "stack", "ball", "mug2"):
         save_still(f"clutter-{kind}", clutter(kind), sizes)
+    save_still("book-pile-low", book_pile(6), sizes)
+    save_still("book-pile-high", book_pile(10), sizes)
     for key, color in MARK.items():
         save_still(f"chair-{key}", chair_back(color), sizes)
     save_still("laptop-off", laptop(False), sizes)

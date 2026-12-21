@@ -42,9 +42,10 @@ agent and status), written only when they change, so the
 [Office](../office/README.md) mod can draw them. Each OpenCode terminal's model
 is shared the same way under `opencode.models` (terminal address →
 `provider/model`), so [Office rooms](../office-rooms/README.md) can dress its
-agent for the model, and when its session started under `opencode.started`
-(terminal address → milliseconds), so the office can clutter long sessions'
-desks.
+agent for the model, when its session started under `opencode.started`
+(terminal address → milliseconds) and how many tokens it used under
+`opencode.tokens` (rounded to thousands), so the office can clutter busy
+sessions' desks.
 
 A chevron after a space's name folds its agents away. Folded, it shows how many
 there are, in the color of the most urgent one. Folds are remembered. In the
