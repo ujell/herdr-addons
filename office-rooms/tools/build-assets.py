@@ -124,6 +124,28 @@ def chain():
     return sprite([".c.", "c.c", "c.c", ".C."], SIGN_COLORS, outline=False)
 
 
+def waste_bin(level):
+    """A metal bin: empty, half full, full, or overflowing with paper."""
+    g = ["............", "mmmmmmmmmmmm", ".MmmmmmmmmM.", ".MmMmmMmmMM.", ".MmMmmMmmMM.", ".MmMmmMmmMM.",
+         ".MmMmmMmmMM.", ".MmMmmMmmMM.", ".MmMmmMmmMM.", ".MMMMMMMMMM."]
+    g = [list(r) for r in g]
+    if level >= 1:
+        for x in (3, 4, 7, 8):
+            g[1][x] = "w"
+    if level >= 2:
+        g[0] = list("..wwW.wwW...")
+        g[1] = list("mwwwwwwWwwmm")
+    if level >= 3:
+        g.insert(0, list("....w..W.w.."))
+        g[1] = list(".wWwwWwwwWw.")
+    return sprite(["".join(r) for r in g], {"m": "#a8b0bc", "M": "#7a828e", "w": "#fbfaf6", "W": "#d8d4ca"})
+
+
+def trash_bag():
+    g = ["..kk..", ".bbbb.", "bbbbbb", "bBbbbb", "bBbbbb", ".bbbb."]
+    return sprite(g, {"k": "#2b2d36", "b": "#3a3f4a", "B": "#565c6a"})
+
+
 def chair_back(color):
     grid = ["..aaaaaaaaaaaa..", ".aaaaaaaaaaaaaa."] + ["a" * 16] * 4 + ["A" * 16] * 4
     return sprite(grid, {"a": tint(color, 0.25), "A": tint(color, 0.05)})
@@ -995,6 +1017,16 @@ def main():
                 save_anim(f"c-{outfit_key}-{n}-{anim}", C.frames_for(ident, outfit, anim), ms, sizes)
             cast[outfit_key].append(f"{style} {hair} hair, {skin} skin"
                                     + (", " + ", ".join(e for e, _ in extras) if extras else ""))
+
+    # The janitor, who empties the bin: one person, in overalls.
+    style, hair, skin, extras = C.pick_trio("janitor")[0]
+    janitor = C.make_identity(style, hair, skin, extras)
+    for anim in ("walk", "idle"):
+        ms, _ = C.ANIMATIONS[anim]
+        save_anim(f"janitor-{anim}", C.frames_for(janitor, C.JANITOR, anim), ms, sizes)
+    for level in range(4):
+        save_still(f"bin-{level}", waste_bin(level), sizes)
+    save_still("trash-bag", trash_bag(), sizes)
 
     # Furniture.
     save_still("desk", desk(), sizes)

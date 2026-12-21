@@ -38,7 +38,7 @@ const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flo
   .map((k) => `picture-${k}`);
 const DECOS = ["clock", "shelf", "calendar", "cork", "hanging", "rocket"].map((k) => `deco-${k}`);
 const POTS = ["pot-tall", "pot-cactus", "pot-flowers", "floor-lamp", "plant"];
-const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit", "dog", "cat", "rabbit", "butterfly-a", "butterfly-b"]); // animated: .webp
+const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit", "dog", "cat", "rabbit", "butterfly-a", "butterfly-b", "janitor-walk", "janitor-idle"]); // animated: .webp
 const FLOWERS = ["bush", "bush-pink", "bush-yellow", "pot-flowers", "tulips-red", "tulips-yellow", "tulips-purple", "tulips-pink", "sunflower", "daisies"];
 const WAIT_EXTRA = 60;       // room the waiting room gets beyond what it needs, before a garden
 const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
@@ -49,6 +49,9 @@ const TOKENS = "opencode.tokens";      // OpenCode sessions' tokens, from the sp
 // them, by its minutes.
 const CLUTTER_TOKENS = [100e3, 400e3, 1e6, 2.5e6, 6e6, 15e6];
 const CLUTTER_MINUTES = [10, 30, 60, 120, 180, 300];
+const WASTE = "office-rooms.waste";   // { n, closed: [addresses] }: the bin, shared by every window
+const BIN_W = 24;                      // the bin's corner, left of the rooms
+const JANITOR_EVERY = 4 * 60 * 1000;   // how often the janitor may come by
 const MONO = "Geist Mono";   // Herdr's own monospace font, for the boards
 const BREAK_MS = 12000;      // how often someone on a break may get up for something else
 const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
@@ -268,6 +271,17 @@ export default class OfficeRooms extends View {
       ask(cx);
       cx.timer.every(30 * 60 * 1000, ask);
     }
+    // The bin fills up as agents close, by how messy their desk was; now and then
+    // the janitor comes from the hall's door and empties it.
+    this.levelOf = {};   // address -> its desk's clutter, while it lives
+    this.janitor = null; // { pos, dur, walking, bag } while the janitor is in
+    const seedWaste = props()?.demo?.waste;
+    if (Number.isFinite(seedWaste)) setShared(WASTE, { n: seedWaste, closed: [] });
+    const every = Number(props()?.demo?.janitorEvery) * 1000 || JANITOR_EVERY;
+    cx.timer.every(every, (cx) => {
+      const n = shared(WASTE)?.n ?? 0;
+      if (!this.janitor && this.binAt && n > 0 && (n >= 6 || Math.random() < 0.4)) this.callJanitor(cx);
+    });
     // How long each agent's session has run, for the clutter on its desk.
     this.seen = { ...(shared(SEEN) ?? {}) };
     this.clutterKey = "";
@@ -304,6 +318,50 @@ export default class OfficeRooms extends View {
       : (shared(STARTED) ?? {})[a.address] ?? this.seen?.[a.address] ?? now;
     const minutes = (now - started) / 60000;
     return CLUTTER_MINUTES.filter((m) => minutes >= m).length;
+  }
+
+  // Agents that closed leave their desk's mess in the bin (at least a little).
+  // Every window sees them close: the shared list of closed ones counts each once.
+  addWaste(gone, cx) {
+    const w = shared(WASTE) ?? { n: 0, closed: [] };
+    const closed = new Set(w.closed ?? []);
+    let n = w.n ?? 0;
+    for (const [addr, level] of gone) {
+      if (closed.has(addr)) continue;
+      closed.add(addr);
+      n += Math.max(1, level);
+    }
+    setShared(WASTE, { n: Math.min(n, 20), closed: [...closed].slice(-40) });
+    cx.notify();
+  }
+
+  // The janitor walks in through the hall's door, down to the corridor, to the
+  // bin; empties it; and walks back out with the bag.
+  callJanitor(cx) {
+    const { binX, doorX } = this.binAt;
+    const door = { x: doorX - PERSON[0] / 2, y: SEAT_Y + 2 };
+    const pts = [{ x: door.x, y: CORRIDOR_Y }, { x: binX, y: CORRIDOR_Y }];
+    const back = [{ x: door.x, y: CORRIDOR_Y }, door];
+    const walk = (list, i, bag, done) => {
+      if (i >= list.length) return done(cx);
+      const from = this.janitor.pos, to = list[i];
+      const dur = Math.max(40, Math.hypot(to.x - from.x, to.y - from.y) / SPEED);
+      this.janitor = { pos: to, dur, walking: true, bag };
+      cx.notify();
+      cx.timer.after(dur, (cx2) => { cx = cx2; walk(list, i + 1, bag, done); });
+    };
+    this.janitor = { pos: door, dur: 1, walking: false, bag: false };
+    cx.notify();
+    cx.timer.after(300, () => walk(pts, 0, false, () => {
+      this.janitor = { ...this.janitor, walking: false, dur: 1 };
+      cx.notify();
+      cx.timer.after(2000, (cx2) => {
+        cx = cx2;
+        const w = shared(WASTE) ?? {};
+        setShared(WASTE, { n: 0, closed: w.closed ?? [] });
+        walk(back, 0, true, (cx3) => { this.janitor = null; cx3.notify(); });
+      });
+    }));
   }
 
   // Pictures are 4x or 6x: one art pixel is S logical px, 2S physical on a 2x display.
@@ -371,8 +429,8 @@ export default class OfficeRooms extends View {
   // at least `keep` stations.
   // The other machines' buildings come after the waiting room and the street; their
   // x is relative to the annex's start until render knows where that is.
-  layout(rooms, seats, machines, keep = 0) {
-    let x = 0;
+  layout(rooms, seats, machines, keep = 0, startX = 0) {
+    let x = startX;
     const placed = [];
     for (const r of rooms) {
       const w = ROOM_PAD + r.agents.length * SLOT;
@@ -490,12 +548,13 @@ export default class OfficeRooms extends View {
     const seatCount = this.seats(list);
     // A station, once there, stays while the office is open, so the office doesn't
     // change size each time someone comes back to work; unless it no longer fits.
-    let lay = this.layout(rooms, seatCount, machines, this.keptStations ?? 0);
+    // The bin's corner goes first when there's no room; then the extra stations.
+    const fits = (l) => l.waitX + l.waitMin + l.annexW <= Math.ceil(W / 2);
+    let binW = BIN_W;
+    let lay = this.layout(rooms, seatCount, machines, this.keptStations ?? 0, binW);
+    if (!fits(lay)) { binW = 0; lay = this.layout(rooms, seatCount, machines, this.keptStations ?? 0); }
+    if (!fits(lay) && (this.keptStations ?? 0) > 0) lay = this.layout(rooms, seatCount, machines);
     let needU = lay.waitX + lay.waitMin + lay.annexW;
-    if (needU > Math.ceil(W / 2) && (this.keptStations ?? 0) > 0) {
-      lay = this.layout(rooms, seatCount, machines);
-      needU = lay.waitX + lay.waitMin + lay.annexW;
-    }
     this.keptStations = lay.stations.length;
     this.S = needU * 3 <= W && SCENE_H * 3 <= H ? 3 : 2;
     const S = this.S;
@@ -560,6 +619,14 @@ export default class OfficeRooms extends View {
         cx.timer.after(0, (cx) => this.startTrip(addr, want, from, seat, cx));
       }
     }
+    // Agents gone from Herdr altogether closed: their mess goes in the bin (from a
+    // timer: render mustn't change shared state).
+    const everyone = [...(demo().only ? [] : agents()), ...demo().agents];
+    const present = new Set(everyone.map((a) => a.address));
+    const gone = Object.entries(this.levelOf).filter(([k]) => !present.has(k));
+    for (const [k] of gone) delete this.levelOf[k];
+    for (const a of everyone) this.levelOf[a.address] = this.clutterOf(a);
+    if (gone.length && this.started) cx.timer.after(0, (cx) => this.addWaste(gone, cx));
     const live = new Set(list.map((a) => a.address));
     for (const k of Object.keys(this.spot)) if (!live.has(k)) { delete this.spot[k]; delete this.trip[k]; }
 
@@ -756,6 +823,32 @@ export default class OfficeRooms extends View {
               ]))),
         ]));
     };
+
+    // The bin's corner, left of the rooms: fuller the more was thrown away, bags
+    // beside it when it overflows.
+    this.binAt = binW ? { binX: 2, doorX: lay.lobbyX + LOBBY_W / 2 } : null;
+    if (binW) {
+      wall(0, binW - DIVIDER, "#efe6d4", "#ddd0b6", "#a08a6a");
+      divider(binW - DIVIDER);
+      const n = shared(WASTE)?.n ?? 0;
+      const level = n === 0 ? 0 : n < 4 ? 1 : n < 8 ? 2 : 3;
+      const bin = `bin-${level}`;
+      back.push(this.box(3, 48 - SIZE[bin][1], SIZE[bin][0], SIZE[bin][1]).id("bin")
+        .tooltip(n ? "Waste from closed agents; the janitor comes by now and then" : "The bin, empty")
+        .child(image(this.pic(bin)).size_full()));
+      if (n >= 12) back.push(this.img("trash-bag", 13, 48 - SIZE["trash-bag"][1]));
+      if (n >= 16) back.push(this.img("trash-bag", 15, 48 - SIZE["trash-bag"][1] - 5));
+    }
+    if (this.janitor) {
+      const j = this.janitor;
+      const [jw, jh] = SIZE["janitor-walk"];
+      walkers.push(div().id("janitor").absolute().left(this.ox + j.pos.x * S).top(this.oy + j.pos.y * S).w((jw + 6) * S).h(jh * S)
+        .transition("left", { duration: j.dur, easing: "linear" }).transition("top", { duration: j.dur, easing: "linear" })
+        .tooltip("The janitor, emptying the bin")
+        .child(image(this.pic(j.walking ? "janitor-walk" : "janitor-idle")).absolute().left(0).top(0).w(jw * S).h(jh * S))
+        .when(j.bag, (el) => el.child(image(this.pic("trash-bag")).absolute().left((jw - 6) * S).top((jh - 9) * S)
+          .w(SIZE["trash-bag"][0] * S).h(SIZE["trash-bag"][1] * S))));
+    }
 
     // This office's hall, between its rooms and the waiting room: the free rooms'
     // door under a sign with how many there are.
@@ -1054,7 +1147,8 @@ export default class OfficeRooms extends View {
         .on_click(() => openTab(a))
         .child(image(this.pic(name)).size_full());
     };
-    const preload = new Set(["laptop-on", "laptop-off", "bubble-alert", "bubble-done", "zzz"]);
+    const preload = new Set(["laptop-on", "laptop-off", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
+      ...(binW ? ["bin-0", "bin-1", "bin-2", "bin-3"] : [])]);
     for (const a of list) {
       const who = look[a.address];
       if (!who || !deskOf[a.address]) continue;

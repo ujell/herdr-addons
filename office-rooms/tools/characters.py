@@ -669,6 +669,16 @@ OUTFITS = {
     },
 }
 
+# The janitor's: blue overalls with straps over a white shirt (not for a model).
+JANITOR = {
+    "label": "Janitor",
+    "colors": {"c": "#4a6a9a", "C": "#3a567e", "d": "#f4f0e6", "D": "#f2c84b"},
+    "rows": {0: ".......dddddddd.......",
+             1: ".......dDddddDd.......",
+             2: ".......cDccccDc.......",
+             3: ".......cccDDccc......."},
+}
+
 # ---------------------------------------------------------------- drawing
 
 

@@ -23,6 +23,12 @@ the space's color, with a desk per agent.
   fence and in the sky (asleep at night). A dog sits by its house (inside it
   at night or in bad weather), a cat on the fence; by day a rabbit and
   butterflies, at night a hedgehog. Rain and snow send them in. Too little room for one, and there's no garden.
+- In a corner left of the rooms stands a bin. When you close an agent, the
+  mess on its desk goes in it: the messier the desk, the more. It fills up and
+  then overflows with bags beside it, until now and then a janitor comes in
+  through the hall's door, empties it and leaves with the bag. When the pane
+  is short of room, the bin's corner goes first. (The count is kept in the
+  shared `office-rooms.waste` key, so every window shows the same bin.)
 - Behind a brick wall where this office ends, each other Herdr machine has an
   office of its own, each in a different style (floor, desks, screens, walls):
   the machine's name on a wooden sign hanging on chains at the top middle, a
@@ -154,8 +160,9 @@ nothing:
 Add `"only": true` to the demo to leave out your real spaces and agents, and
 `"doorOpen": true` to start with the free rooms' door open, `"order"` (for
 example `["games", "sofa"]`) to fix the order the waiting room's stations
-appear in, and `"offline"` (a list of machine names) to show those machines
-as unreachable.
+appear in, `"offline"` (a list of machine names) to show those machines
+as unreachable, `"waste"` (a number, 0 to 20) to fill the bin, and
+`"janitorEvery"` (seconds) to have the janitor come by more often.
 
 ## The pictures
 
