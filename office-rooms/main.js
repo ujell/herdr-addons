@@ -535,7 +535,9 @@ export default class OfficeRooms extends View {
     // Windows between the desks (one in a single-desk room), a lamp and a picture
     // above. Every room gets the next picture, so neighbors differ.
     let picN = this.picFrom, decoN = this.picFrom; // the next picture and decoration, so neighbors differ
-    const decorate = (r) => {
+    const decorate = (r, avoid = null) => {
+      // avoid: [from, to] in u, where a sign hangs: no picture or decoration there.
+      const clear = (x, w) => !avoid || x + w <= avoid[0] || x >= avoid[1];
       const n = r.agents.length;
       // A window every three desks, between two of them; a one-desk room is
       // crowded enough with its picture and lamp.
@@ -544,11 +546,13 @@ export default class OfficeRooms extends View {
       for (const x of spots) back.push(this.img(windowPic, x, 6));
       const narrow = r.w < 70;
       lamps.push({ x: r.x + r.w / 2 + (narrow ? 5 : 0) });
-      back.push(this.img(PICTURES[picN++ % PICTURES.length], narrow ? r.x + 2 : r.x + Math.round(r.w / 4) - 9, -TOP_BAND + 1));
+      const picX = narrow ? r.x + 2 : r.x + Math.round(r.w / 4) - 9;
+      if (clear(picX, SIZE["picture-cat"][0])) back.push(this.img(PICTURES[picN++ % PICTURES.length], picX, -TOP_BAND + 1));
       // In the wider rooms, something else on the wall too, picked by the room.
       if (!narrow) {
-        const deco = DECOS[decoN++ % DECOS.length];
-        back.push(this.img(deco, r.x + Math.round(r.w * 3 / 4) - Math.round(SIZE[deco][0] / 2), -TOP_BAND + 1));
+        const deco = DECOS[decoN % DECOS.length];
+        const decoX = r.x + Math.round(r.w * 3 / 4) - Math.round(SIZE[deco][0] / 2);
+        if (clear(decoX, SIZE[deco][0])) { back.push(this.img(deco, decoX, -TOP_BAND + 1)); decoN++; }
       }
     };
     // A dot-matrix board: amber light on black, the lines given.
@@ -662,8 +666,20 @@ export default class OfficeRooms extends View {
       wall(b.hall, LOBBY_W, st.hall, mix(st.hall, "#000000", 0.08), st.trim);
       divider(b.hall + LOBBY_W);
       door(`m-${b.name}`, b.hall, b.free,
-        board(null, div().max_w((LOBBY_W + WALL_W - 6) * S).truncate().child(b.name.toUpperCase())),
+        board(String(b.free.length).padStart(2, "0"), div().child(b.free.length === 1 ? "FREE ROOM" : "FREE ROOMS")),
         `${b.name}: ${b.free.length} free room${b.free.length === 1 ? "" : "s"}`);
+      // The machine's name on a sign hanging at the top middle of its office, like
+      // a company's.
+      const signPx = Math.ceil(b.name.length * (textSize + 2) * 0.62) + 8 * S;
+      const signMid = (b.hall + b.end) / 2;
+      const signU = [signMid - signPx / S / 2 - 2, signMid + signPx / S / 2 + 2];
+      for (const cx of [signU[0] + 4, signU[1] - 4]) {
+        back.push(div().absolute().left(Math.round(cx * S)).top(0).w(Math.max(1, S / 2)).h(this.oy - (TOP_BAND - 1) * S).bg("#6a5a4a"));
+      }
+      over.push(div().absolute().left(Math.round(signMid * S - signPx / 2)).w(signPx).top(this.oy - (TOP_BAND - 1) * S).h(7 * S)
+        .flex().items_center().justify_center().bg(st.trim === "#7fe0ff" ? "#24213a" : "#2f3542").border_2().border_color(st.trim)
+        .rounded(S).text_size(textSize + 2).font_bold().text_color("#fff3c4").whitespace_nowrap()
+        .tooltip(`Agents at work on ${b.name}`).child(b.name));
       if (!b.rooms.length) {
         // Nobody's at work there: the lights are off.
         const x = b.hall + LOBBY_W + DIVIDER;
@@ -681,7 +697,7 @@ export default class OfficeRooms extends View {
       for (const r of b.rooms) {
         wall(r.x, r.w, st.wall(r.color), st.wain(r.color), st.trim);
         divider(r.x + r.w);
-        decorate(r);
+        decorate(r, signU);
         const name = r.space.name;
         over.push(plate(r.x + 4, r.w - 8, name, r.color, `${name} on ${b.name}`, null, 3));
         const chairName = `chair-${MARK_KEYS.find((k) => MARK[k] === r.color) ?? "plain"}`;
