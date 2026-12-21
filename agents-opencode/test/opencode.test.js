@@ -1,0 +1,104 @@
+import { test } from "node:test";
+import { strict as assert } from "node:assert";
+import { childViewers, matchJobs, modelLabel, readJobs, terminalModel } from "../opencode.js";
+
+const root = { id: "root", location: { directory: "/project" } };
+const child = { id: "child", parentID: "root", location: root.location };
+const job = { id: "job", kind: "subagent", status: "running", sessionID: "child", childSessionID: "grandchild", description: "Investigate", agent: "explore" };
+const agents = [{ address: "t1", app: "opencode" }];
+const records = { t1: { records: { root: {} } } };
+
+test("matches running nested jobs to the unique root and terminal", () => {
+  const result = matchJobs([job], [root, child], records, agents);
+  assert.equal(result.get("t1")[0].title, "Investigate");
+});
+
+test("does not guess when no terminal or multiple terminals report the session", () => {
+  assert.equal(matchJobs([job], [root, child], {}, agents).size, 0);
+  assert.equal(matchJobs([job], [root, child], { ...records, t2: { records: { root: {} } } }, [...agents, { address: "t2", app: "opencode" }]).size, 0);
+});
+
+test("reuses a child viewer without confusing it for the parent", () => {
+  const viewer = { records: { root: {} }, foreground: { argv: ["opencode", "--session", "grandchild"] } };
+  const result = matchJobs([job], [root, child], { ...records, t2: viewer }, [...agents, { address: "t2", app: "opencode" }]);
+  assert.equal(result.get("t1")[0].viewer, "t2");
+  assert.deepEqual([...childViewers(result)], ["t2"]);
+});
+
+test("ignores completed jobs and remote terminals", () => {
+  assert.equal(matchJobs([{ ...job, status: "completed" }], [root, child], records, agents).size, 0);
+  assert.equal(matchJobs([job], [root, child], records, [{ address: "host/t1", app: "opencode" }]).size, 0);
+});
+
+test("keeps a cancelled child under its parent while its viewer is open", () => {
+  const stopped = { id: "grandchild", parentID: "child", title: "Build", outcome: "interrupted" };
+  const viewer = { records: { root: {} }, foreground: { argv: ["opencode", "--session", "grandchild"] } };
+  const result = matchJobs([], [root, child, stopped], { ...records, t2: viewer },
+    [...agents, { address: "t2", app: "opencode" }], {});
+  assert.equal(result.get("t1")[0].outcome, "interrupted");
+  assert.equal(result.get("t1")[0].status, "idle");
+  assert.deepEqual([...childViewers(result)], ["t2"]);
+});
+
+test("still shows a viewed child as working if OpenCode reports it active", () => {
+  const viewed = { id: "grandchild", parentID: "child" };
+  const viewer = { records: { root: {} }, foreground: { argv: ["opencode", "--session", "grandchild"] } };
+  const result = matchJobs([], [root, child, viewed], { ...records, t2: viewer },
+    [...agents, { address: "t2", app: "opencode" }], { grandchild: { type: "running" } });
+  assert.equal(result.get("t1")[0].status, "working");
+});
+
+test("loads sessions and follows parent links", async () => {
+  const grandchild = { id: "grandchild", parentID: "child", model: { id: "deepseek-v4.1-flash-free" } };
+  const data = {
+    "/api/experimental/job": { data: [job] },
+    "/api/session/root": { data: root },
+    "/api/session/child": { data: child },
+    "/api/session/grandchild": { data: grandchild },
+  };
+  const result = await readJobs(async (cmd, args) => ({ code: 0, stdout: JSON.stringify(cmd === "hc" ? { records: { root: {} } } : data[args[2]]) }), ["t1"]);
+  assert.deepEqual(new Set(result.sessions.map(s => s.id)), new Set(["root", "child", "grandchild"]));
+  assert.deepEqual(result.records, records);
+  assert.equal(matchJobs([job], result.sessions, result.records, agents).get("t1")[0].model.id, "deepseek-v4.1-flash-free");
+});
+
+test("model labels keep family, version and useful tier", () => {
+  assert.equal(modelLabel({ id: "gpt-6.3-astra" }), "GPT 6.3 Astra");
+  assert.equal(modelLabel({ id: "gpt-6.1-terra" }), "GPT 6.1 Terra");
+  assert.equal(modelLabel({ id: "deepseek-ai/DeepSeek-V4.1-Flash" }), "DeepSeek 4.1 Flash");
+  assert.equal(modelLabel({ id: "deepseek-v4-flash" }), "DeepSeek 4 Flash");
+  assert.equal(modelLabel({ id: "qwen3.6:35b" }), "Qwen 3.6");
+  assert.equal(modelLabel({ id: "unknown-model" }), "unknown-model");
+  assert.equal(modelLabel(null), null);
+});
+
+test("terminal model uses the selected or unambiguous reported session", () => {
+  const session = { id: "root", model: { id: "gpt-6.1-terra" } };
+  assert.equal(terminalModel("t1", records, [session]).id, "gpt-6.1-terra");
+  assert.equal(terminalModel("t1", { t1: { records: { root: {}, other: {} } } }, [session]), null);
+});
+
+test("falls back to the standard user installation when PATH misses OpenCode", async () => {
+  const calls = [];
+  const result = await readJobs(async (cmd) => {
+    calls.push(cmd);
+    if (cmd === "opencode") throw new Error("not found");
+    return { code: 0, stdout: JSON.stringify({ data: [] }) };
+  }, [], "/home/user");
+  assert.deepEqual(calls, ["opencode", "/home/user/.opencode/bin/opencode", "/home/user/.opencode/bin/opencode"]);
+  assert.equal(result.binary, "/home/user/.opencode/bin/opencode");
+  assert.equal(result.jobs.length, 0);
+});
+
+test("finds the Windows executable when PATH has no OpenCode", async () => {
+  const home = "C:\\Users\\Dev User";
+  const binary = `${home}\\.opencode\\bin\\opencode.exe`;
+  const calls = [];
+  const result = await readJobs(async (cmd) => {
+    calls.push(cmd);
+    if (cmd !== binary) throw new Error("not found");
+    return { code: 0, stdout: '{"data":[]}' };
+  }, [], home);
+  assert.deepEqual(calls, ["opencode.exe", "opencode.cmd", binary, binary]);
+  assert.equal(result.binary, binary);
+});

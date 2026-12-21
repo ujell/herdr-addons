@@ -1,0 +1,18 @@
+{
+  "// why": [
+    "Copied from the better-config mod: moduleResolution bundler so bare",
+    "specifiers (gpui-kit, gpui-base, herdr) resolve against the runtime's",
+    "declarations; lib ES2022 only, so browser globals don't collide with",
+    "the runtime's; strictNullChecks off because views assign state in init."
+  ],
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "checkJs": true,
+    "strict": true,
+    "strictNullChecks": false,
+    "noEmit": true
+  }
+}

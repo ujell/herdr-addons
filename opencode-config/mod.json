@@ -1,0 +1,18 @@
+{
+  "place": "none",
+  "title": "OpenCode Config",
+  "overlay": {
+    "kind": "dialog",
+    "width": 1000,
+    "height": 700
+  },
+  "palette": [
+    {
+      "title": "OpenCode Config",
+      "command": "mod.open",
+      "args": { "name": "opencode-config" },
+      "group": "Config",
+      "words": "opencode providers models permissions agents jsonc editor"
+    }
+  ]
+}

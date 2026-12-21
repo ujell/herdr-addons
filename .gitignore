@@ -1,0 +1,6 @@
+._*
+.DS_Store
+/agents-installed-backup/
+/main-usage-layout-backup.json
+/opencode-config/debug.mjs
+gpui-kit.d.ts
