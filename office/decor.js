@@ -150,6 +150,10 @@ export function videoWall(x, y, h, remotes) {
         .text_size(9).font_bold().text_color("#ffffff").child("!").loop("opacity", { from: 0.4, to: 1, period: 600 })))
       .when(st === "done", (el) => el.child(div().absolute().right(2).top(1).px(3).rounded(3).bg("#2f9a50")
         .text_size(9).font_bold().text_color("#ffffff").child("✓")))
+      // Their subagents' animals in the corner, facing their parent.
+      .when(Boolean(r.pets?.length), (el) => el.child(div().absolute().right(1).bottom(10).flex().items_end().gap(1)
+        .children(r.pets.slice(0, 2).map((p) => A.petIcon(p.name, "idle", -1, 17)))
+        .when(r.pets.length > 2, (el) => el.child(div().text_size(7).font_bold().text_color("#3b3350").child(`+${r.pets.length - 2}`)))))
       .child(div().absolute().left(0).bottom(0).w_full().h(10).bg("#3b3350cc").px(2).flex().items_center()
         .text_size(7).text_color("#ffffff").child(div().truncate().child(r.name)));
   };

@@ -31,6 +31,12 @@ const SWEAT_AFTER = 30 * 60 * 1000;
 const MUGS_AFTER = 60 * 60 * 1000;
 const PARTY_FINISHES = 3, PARTY_WINDOW = 5 * 60 * 1000, PARTY_LENGTH = 8 * 60 * 1000;
 const GRAD_BOW = 2500;
+// OpenCode subagents as pets (published by the agents-opencode mod): how many show per
+// parent before "+N", how far apart they stand and how far behind their parent (sprite px).
+const SUBAGENTS = "opencode.subagents";
+const PETS_SHOWN = 4;
+const PET_GAP = 21;
+const PET_BEHIND = 16;
 const COUCH_SEATS = 2;
 // The widest wall special: the remote call's three 48px tiles and its frame.
 const SPECIAL_W = 170;
@@ -122,6 +128,9 @@ export default class Office extends View {
     this.leaving = {}; // address -> who: closed agents on their way out
     this.kids = {}; // intern address -> { x, y, name } where it sat last render
     this.grads = {}; // intern address -> { x, y, name, start }
+    this.petNames = {}; // OpenCode subagent id -> its animal, kept while it lives
+    this.petsHere = {}; // subagent id -> { name, parent } of the pets in the room last render
+    this.petsGone = {}; // subagent id -> name: finished ones hopping out the door
     this.away = [];
     this.hovered = null;
     this.weather = null;
@@ -373,6 +382,7 @@ export default class Office extends View {
         ...here.flatMap((a) => this.interns(a, descendants(all, a.address), g)),
         ...this.graduates(g, now, cx),
         ...people.filter((p) => !p.seated).sort((a, b) => a.y - b.y).map((p) => p.el),
+        ...this.pets(here, place, all, g, now, cx),
         ...this.leavers(g, now),
         ...(party ? [this.courier(party, counter, courierTrip, g, now, cx)] : []),
         this.kitty(g, cx),
@@ -404,10 +414,20 @@ export default class Office extends View {
     const weather = this.weather ?? (when === "winter" ? "snow" : null);
     const turns = new Map(all.map((t) => [t.address, t.turn ?? 0]));
     const star = [...list].sort((a, b) => (turns.get(b.address) ?? 0) - (turns.get(a.address) ?? 0))[0];
-    const remotes = list.filter((a) => remote(a.address)).map((a) => ({
-      address: a.address, pane: a.pane, who: this.who[a.address], machine: a.address.split("/")[0],
-      name: a.space_name, status: a.status, title: a.title || a.tab_name || a.space_name,
-    }));
+    const subs = shared(SUBAGENTS) ?? {};
+    const remotes = list.filter((a) => remote(a.address)).map((a) => {
+      // Their subagents' animals join the call in the corner of the tile.
+      const taken = new Set();
+      const pets = (Array.isArray(subs[a.address]) ? subs[a.address] : []).map((j) => {
+        const name = (this.petNames[j.id] ??= A.petFor(j.id, taken));
+        taken.add(name);
+        return { name, title: j.title || j.agent || "Subagent" };
+      });
+      return {
+        address: a.address, pane: a.pane, who: this.who[a.address], machine: a.address.split("/")[0],
+        name: a.space_name, status: a.status, title: a.title || a.tab_name || a.space_name, pets,
+      };
+    });
     const blockedNow = list.some((a) => a.status === "blocked");
     // In this order they take the free spots, so on a narrow strip the remote call
     // (it's how you see the other machine's agents) wins over the decorations.
@@ -669,6 +689,68 @@ export default class Office extends View {
         .child(div().absolute().size_full().children(this.intern(gr.name, Math.sign(at.x - at.fromX) || -1, [cap]))
           .loop("top", { from: 0, to: -3 * S, period: 240 }))];
     });
+  }
+
+  // OpenCode subagents: animals that stay with their parent. While the parent is at its
+  // desk they bounce on the floor in front of it, beside the interns; when it gets up they
+  // trot after it a step behind, all facing their parent. A finished one hops out the door.
+  pets(here, place, all, g, now, cx) {
+    const S = g.S;
+    const subs = shared(SUBAGENTS) ?? {};
+    const box = (id, at) => div().id(id).absolute().left(at.x - 20 * S).top(at.y - 40 * S).w(40 * S).h(40 * S)
+      .transition("left", { duration: at.dur, easing: "ease-in-out" })
+      .transition("top", { duration: at.dur, easing: "ease-in-out" });
+    const els = [];
+    const seen = {};
+    for (const a of here) {
+      const jobs = Array.isArray(subs[a.address]) ? subs[a.address] : [];
+      const p = place[a.address];
+      const boss = this.at[a.address];
+      if (!jobs.length || !p || !boss) continue;
+      const atDesk = p.spot === "desk";
+      const pos = g.deskPos(this.desk[a.address]);
+      // In front of the desk, after the interns on their stools.
+      const deskX = pos.x + (A.DESK.x + 14 + Math.min(3, descendants(all, a.address).length) * 13) * S;
+      const taken = new Set();
+      let last = null;
+      jobs.slice(0, PETS_SHOWN).forEach((j, i) => {
+        const name = (this.petNames[j.id] ??= A.petFor(j.id, taken));
+        taken.add(name);
+        seen[j.id] = name;
+        delete this.petsGone[j.id]; // back after a missed poll: it never left
+        const x = atDesk ? deskX + i * PET_GAP * S : p.x - (p.face ?? 1) * (PET_BEHIND + i * PET_GAP) * S;
+        const y = atDesk ? pos.y + 3 * S : g.floorY;
+        // New ones appear at their parent's side; on a reload everyone is already in place.
+        const at = this.walk(`pet:${j.id}`, `${p.spot}-${i}`, x, y, WALK_SPEED, cx, this.started ? { x: boss.x, y: boss.y } : null);
+        const walking = now < at.until;
+        const face = walking ? Math.sign(at.x - at.fromX) || 1 : Math.sign(boss.x - at.x) || 1;
+        last = at;
+        els.push(box(`pet-${j.id}`, at).cursor_pointer().tooltip(j.title || j.agent || "Subagent")
+          .on_click(() => run("pane.focus", { pane: a.pane }))
+          .child(A.pet(name, walking ? "walk" : "idle", face, 20 * S, 40 * S)));
+      });
+      if (jobs.length > PETS_SHOWN && last)
+        els.push(div().absolute().left(last.x + 12 * S).top(last.y - 30 * S).px(4).rounded(6).bg("#5b4a5e99")
+          .text_size(10).text_color("#fffaf0").child(`+${jobs.length - PETS_SHOWN}`));
+    }
+    // Finished: from where they stood, out the door.
+    for (const [id, name] of Object.entries(this.petsHere)) {
+      if (id in seen || id in this.petsGone) continue;
+      if (this.started && this.at[`pet:${id}`]) this.petsGone[id] = name;
+      else { delete this.at[`pet:${id}`]; delete this.petNames[id]; }
+    }
+    this.petsHere = seen;
+    for (const [id, name] of Object.entries(this.petsGone)) {
+      const at = this.walk(`pet:${id}`, "door", g.door.x, g.door.y, WALK_SPEED, cx);
+      if (now >= at.until) {
+        delete this.petsGone[id]; delete this.at[`pet:${id}`]; delete this.petNames[id];
+        continue;
+      }
+      els.push(box(`pet-${id}`, at)
+        .child(div().absolute().size_full().child(A.pet(name, "walk", Math.sign(at.x - at.fromX) || -1, 20 * S, 40 * S))
+          .loop("top", { from: 0, to: -3 * S, period: 240 })));
+    }
+    return els;
   }
 
   // A person-sized box with its feet at (x, y), for anyone who walks.

@@ -3,8 +3,9 @@
 // pictures are, how big they are, and how the pieces of a desk fit together.
 import { div, image } from "gpui-kit";
 import { SIZE, ANIM, CAST, LIVE } from "./sprites.js";
+import { PETS, PET_ANIM } from "./pets.js";
 
-export { SIZE, CAST };
+export { SIZE, CAST, PETS };
 
 // px per art unit, and per sprite pixel (half a unit). The scene sets them from its height.
 export let P = 4;
@@ -92,6 +93,29 @@ export function hashOf(address) {
   return n;
 }
 export const internOf = (address) => `i-${INTERNS[hashOf(address) % INTERNS.length]}`;
+
+// OpenCode subagents are animals that follow their parent around (tools/build-pets.py).
+// `doing`: "walk" or "idle"; face < 0 looks left. The point between its feet at (x, y).
+export function pet(name, doing, face, x, y, s = S) {
+  const key = `pet-${name}-${doing}${face < 0 ? "-l" : ""}`;
+  const [cw, ch, dx, dy] = PET_ANIM[key];
+  return image(file(key, "webp")).absolute().left(x + dx * s).top(y + dy * s).w(cw * s).h(ch * s);
+}
+// The same animal as an inline picture `height` px tall, for small places (a video call).
+export function petIcon(name, doing, face, height) {
+  const key = `pet-${name}-${doing}${face < 0 ? "-l" : ""}`;
+  const [cw, ch] = PET_ANIM[key];
+  return image(file(key, "webp")).flex_none().h(height).w((cw * height) / ch);
+}
+// An animal for each subagent, by its id, avoiding ones already `taken`.
+export function petFor(id, taken) {
+  const start = hashOf(id) % PETS.length;
+  for (let i = 0; i < PETS.length; i++) {
+    const name = PETS[(start + i) % PETS.length];
+    if (!taken.has(name)) return name;
+  }
+  return PETS[start];
+}
 
 // An empty box the size of a person, for the scene to fill.
 export const box = () => div().absolute().w(BOX_W * S).h(BOX_H * S);
