@@ -52,6 +52,9 @@ const CLUTTER_MINUTES = [10, 30, 60, 120, 180, 300];
 const WASTE = "office-rooms.waste";   // { n, closed: [addresses] }: the bin, shared by every window
 const BIN_W = 24;                      // the bin's corner, left of the rooms
 const JANITOR_EVERY = 4 * 60 * 1000;   // how often the janitor may come by
+const SUBAGENTS = "opencode.subagents"; // running subagents per terminal, from the spaces mod
+const SUB_W = 16;                      // a subagent's screen on its agent's desk, which grows by this
+const SUB_MAX = 3;                     // screens shown; more get a "+N"
 const MONO = "Geist Mono";   // Herdr's own monospace font, for the boards
 const BREAK_MS = 12000;      // how often someone on a break may get up for something else
 const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
@@ -117,6 +120,32 @@ function openTab(a) {
 // Agents on another machine come to its building only to work: idle or done,
 // they go home (out of view).
 const AT_WORK = new Set(["working", "blocked"]);
+
+// An agent's running subagents: from the spaces mod, or a demo agent's
+// "subagents" (a number or a list of { title, agent }).
+function subagentsOf(a) {
+  if (Array.isArray(a.subagents)) return a.subagents;
+  if (Number.isFinite(a.subagents)) return Array.from({ length: a.subagents }, (_, i) => ({ title: `subagent ${i + 1}`, agent: "general" }));
+  const all = shared(SUBAGENTS);
+  return Array.isArray(all?.[a.address]) ? all[a.address] : [];
+}
+
+// A room's desks: each agent's slot, wider by a screen per subagent shown (the
+// first on the right, the second on the left, the third on the right again).
+// cx: the middle of the agent's own place; left/right: screens either side.
+function slotsOf(agents, x0) {
+  let x = x0 + 6;
+  return agents.map((a) => {
+    const subs = subagentsOf(a);
+    const shown = Math.min(SUB_MAX, subs.length);
+    const left = shown >= 2 ? 1 : 0, right = shown - left;
+    const w = SLOT + SUB_W * shown;
+    const slot = { x0: x, w, cx: x + SLOT / 2 + SUB_W * left, left, right, subs };
+    x += w;
+    return slot;
+  });
+}
+const roomWidth = (agents) => ROOM_PAD + agents.reduce((n, a) => n + SLOT + SUB_W * Math.min(SUB_MAX, subagentsOf(a).length), 0);
 
 // For trying the scene without those agents: the "demo" prop adds made-up spaces
 // and agents, e.g. { "spaces": [{ "id": "d1", "name": "api", "machine": "box" }],
@@ -433,7 +462,7 @@ export default class OfficeRooms extends View {
     let x = startX;
     const placed = [];
     for (const r of rooms) {
-      const w = ROOM_PAD + r.agents.length * SLOT;
+      const w = roomWidth(r.agents);
       placed.push({ ...r, x, w });
       x += w + DIVIDER;
     }
@@ -462,7 +491,7 @@ export default class OfficeRooms extends View {
       let ix = hall + LOBBY_W + DIVIDER;
       const inner = [];
       for (const r of m.rooms) {
-        const w = ROOM_PAD + r.agents.length * SLOT;
+        const w = roomWidth(r.agents);
         inner.push({ ...r, x: ix, w, remote: true });
         ix += w + DIVIDER;
       }
@@ -587,7 +616,8 @@ export default class OfficeRooms extends View {
     // Desks and waiting room places, in u.
     const deskOf = {};
     for (const r of allRooms) {
-      r.agents.forEach((a, i) => { deskOf[a.address] = { cx: r.x + 6 + i * SLOT + SLOT / 2, room: r, index: i }; });
+      r.slots = slotsOf(r.agents, r.x);
+      r.agents.forEach((a, i) => { deskOf[a.address] = { cx: r.slots[i].cx, room: r, index: i, slot: r.slots[i] }; });
     }
     // Slot i: its station and where its person is.
     const slotOf = (i) => {
@@ -691,7 +721,7 @@ export default class OfficeRooms extends View {
       // A window every three desks, between two of them; a one-desk room is
       // crowded enough with its picture and lamp.
       const spots = Array.from({ length: Math.max(0, n - 1) }, (_, i) => i + 1).filter((i) => (i - 1) % 3 === 0)
-        .map((i) => r.x + 6 + i * SLOT - 11);
+        .map((i) => r.slots[i].x0 - 11);
       for (const x of spots) back.push(this.img(windowPic, x, 6));
       const narrow = r.w < 70;
       lamps.push({ x: r.x + r.w / 2 + (narrow ? 5 : 0) });
@@ -741,6 +771,40 @@ export default class OfficeRooms extends View {
       for (let k = 0; k < balls; k++) out.push(this.img("clutter-ball", cxU - 18 + ((h >>> (k * 3)) % 36), 46 - (k % 2)));
       return { items: out, level };
     };
+    // A desk, wider for subagents' screens: its two ends and its middle repeated
+    // (pieces of the same picture), as one clickable thing.
+    const wideDesk = (name, slot, el) => {
+      const [dw, dh] = SIZE[name];
+      const x0 = slot.cx - 17 - SUB_W * slot.left, w = dw + SUB_W * (slot.left + slot.right);
+      if (w === dw) return el(this.box(x0, DESK_TOP - 1, dw, dh)).child(image(this.pic(name)).size_full());
+      const cap = 8, mid = dw - 2 * cap;
+      const piece = (offset, at, width) => div().absolute().left(at * S).top(0).w(width * S).h(dh * S).overflow_hidden()
+        .child(image(this.pic(name)).absolute().left(-offset * S).top(0).w(dw * S).h(dh * S));
+      const kids = [piece(0, 0, cap)];
+      for (let x = cap; x < w - cap; x += mid) kids.push(piece(cap, x, Math.min(mid, w - cap - x)));
+      kids.push(piece(dw - cap, w - cap, cap));
+      return el(this.box(x0, DESK_TOP - 1, w, dh)).children(kids);
+    };
+    // Subagents' screens on the desk, each with what it's doing; "+N" for more.
+    const subScreens = (a, slot) => {
+      const out = [];
+      const shown = slot.subs.slice(0, SUB_MAX);
+      shown.forEach((sub, j) => {
+        const x = j === 1 ? slot.cx - 17 - SUB_W + 1 : slot.cx + 20 + (j === 2 ? SUB_W : 0);
+        out.push(this.box(x, DESK_TOP - 10, SIZE["monitor-on"][0], SIZE["monitor-on"][1]).id(`sub-${a.address}-${j}`)
+          .tooltip(`Subagent: ${sub.title || "untitled"}${sub.agent ? ` (${sub.agent})` : ""}`)
+          .child(image(this.pic("monitor-on")).size_full()));
+      });
+      const more = slot.subs.length - shown.length;
+      if (more > 0) {
+        const x = slot.cx + 20 + SUB_W * (slot.right - 1) + 7;
+        out.push(this.box(x, DESK_TOP - 15, 12, 6).flex().items_center().justify_center().child(
+          div().px(S).h(6 * S).flex().items_center().bg("#ffffff").border_1().border_color(OUTLINE).rounded(2 * S)
+            .text_size(Math.max(9, textSize - 2)).font_bold().text_color("#2b2020").whitespace_nowrap()
+            .tooltip(slot.subs.slice(SUB_MAX).map((s) => s.title || "untitled").join(", ")).child(`+${more}`)));
+      }
+      return out;
+    };
     // A small sticker on the desk's front with who provides the agent's model.
     const providerTag = (a, cxU) => {
       const name = providerOf(a);
@@ -766,9 +830,10 @@ export default class OfficeRooms extends View {
         const mess = clutter(a, d.cx, "laptop", chairs);
         chairs.push(this.img(chairName, d.cx - 9, 21));
         // Clicking the desk opens the agent's tab (Herdr only clicks elements with an id).
-        desks.push(this.box(d.cx - 17, DESK_TOP - 1, SIZE.desk[0], SIZE.desk[1]).id(`desk-${a.address}`)
+        desks.push(wideDesk("desk", d.slot, (el) => el.id(`desk-${a.address}`)
           .cursor_pointer().tooltip(`${a.space_name} · ${a.tab_name || `tab ${a.tab_index}`}`)
-          .on_click(() => openTab(a)).child(image(this.pic("desk")).size_full()));
+          .on_click(() => openTab(a))));
+        desks.push(...subScreens(a, d.slot));
         desks.push(providerTag(a, d.cx));
         desks.push(...mess.items);
         // Flowers on some desks, until the mug needs the room.
@@ -918,9 +983,9 @@ export default class OfficeRooms extends View {
           const d = deskOf[a.address];
           const mess = clutter(a, d.cx, st.screen, chairs);
           chairs.push(this.img(chairName, d.cx - 9, 21));
-          desks.push(this.box(d.cx - 17, DESK_TOP - 1, SIZE[st.desk][0], SIZE[st.desk][1]).id(`desk-${a.address}`)
-            .cursor_pointer().tooltip(`${name} on ${b.name}`).on_click(() => openTab(a))
-            .child(image(this.pic(st.desk)).size_full()));
+          desks.push(wideDesk(st.desk, d.slot, (el) => el.id(`desk-${a.address}`)
+            .cursor_pointer().tooltip(`${name} on ${b.name}`).on_click(() => openTab(a))));
+          desks.push(...subScreens(a, d.slot));
           const on = a.status === "working";
           // A monitor stands at the side, so the face stays in view.
           desks.push(st.screen === "monitor" ? this.img(on ? "monitor-on" : "monitor-off", d.cx + 5, DESK_TOP - 10)
@@ -1147,7 +1212,7 @@ export default class OfficeRooms extends View {
         .on_click(() => openTab(a))
         .child(image(this.pic(name)).size_full());
     };
-    const preload = new Set(["laptop-on", "laptop-off", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
+    const preload = new Set(["laptop-on", "laptop-off", "monitor-on", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
       ...(binW ? ["bin-0", "bin-1", "bin-2", "bin-3"] : [])]);
     for (const a of list) {
       const who = look[a.address];

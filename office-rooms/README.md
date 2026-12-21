@@ -64,6 +64,13 @@ and 30 minutes, then 1, 2, 3 and 5 hours) since their session started
 `office-rooms.seen` key so a restart doesn't tidy every desk. A demo agent can
 give its `tokens`, or its `age` in minutes.
 
+An OpenCode agent's running subagents each get a screen of their own on its
+desk, which grows to make room: the first on the right, the second on the
+left, the third on the right again; with more, a small "+N" shows how many
+more (hover a screen or the badge for what they're doing). They come from the
+shared `opencode.subagents` key that Spaces with their agents writes; a demo
+agent can give `subagents` as a number or a list of `{ "title", "agent" }`.
+
 A sticker on each desk names who provides the
 model: OpenCode's provider, or `anthropic` for Claude Code (hover it for the
 full model).
