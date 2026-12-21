@@ -122,7 +122,7 @@ test("agentTemplate names the agent", () => {
 const REAL = `---
 description: Docs writer agent
 mode: subagent
-model: ollama_api_v1/qwen4:35b-a3b
+model: local_provider/example-model:7b
 permissions:
   - action: edit
     resource: "*"
@@ -154,7 +154,7 @@ test("parseFrontmatter reads the real agent files", () => {
   assert.deepEqual(keys, ["description", "mode", "model", "permissions"]);
   assert.equal(r.value.description, "Docs writer agent");
   assert.equal(r.value.mode, "subagent");
-  assert.equal(r.value.model, "ollama_api_v1/qwen4:35b-a3b");
+  assert.equal(r.value.model, "local_provider/example-model:7b");
   assert.deepEqual(r.value.permissions, [
     { action: ["edit"], resource: ["*"], effect: ["deny"] },
     { action: ["shell"], resource: ["git status*"], effect: ["allow"] },
