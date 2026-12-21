@@ -15,6 +15,21 @@ are than fit (`REMOTE · +4 more · host`).
 Optionally the windows show the real weather and the office day follows the
 sun at a place you choose (see Setup).
 
+## Origin and license
+
+This is a modified copy of the office mod from
+[DustyPolk/herdr-office](https://github.com/DustyPolk/herdr-office) (MIT, see
+[LICENSE](LICENSE)). The sprites in `assets/` and `sprites.js` are the
+original's, made with [PixelLab](https://pixellab.ai); their sources and the
+build script stay in that repository. Changes here:
+
+- The sky and the lights follow the real sunrise and sunset, not fixed hours.
+- Weather uses a place from the layout props instead of looking up your
+  location from your IP address.
+- The remote video wall shows agents that need you first, fits its tiles to the
+  strip, counts the ones it leaves out, and moves to a side wall when the room
+  is too narrow.
+
 ## Install
 
 Use Herdr 0.1.21 or newer. From the root of the checkout, run the commands for
