@@ -2,8 +2,9 @@
 // space's color. Working agents sit at their desk; blocked ones wave with a "!";
 // done ones show a check. Idle agents get up, walk along the corridor at the
 // front and doze in the waiting room on the right, until they have work again.
-// Spaces without agents are listed on the waiting room's whiteboard. Spaces on
-// other machines follow in an annex. An agent's clothes say which model it runs.
+// Spaces without agents are listed on the waiting room's whiteboard. Each other
+// machine has a building across the street, where its agents show only while
+// they work. An agent's clothes say which model it runs.
 // Hover anyone to see what they're on; click them to go to their terminal.
 import { View, div, image } from "gpui-kit";
 import { agents, spaces, shared, run, props } from "herdr";
@@ -21,7 +22,10 @@ const COUCH_TOP = 28;
 const SLOT = 38;          // one desk
 const ROOM_PAD = 12;
 const DIVIDER = 3;
-const ANNEX = 6;          // the thicker wall before another machine's rooms
+const STREET = 34;        // outside, between this building and the other machines'
+const BRICK = 4;          // the other building's outer walls
+const HEADER = 2;         // its brick above the rooms (the sign is at street level)
+const CLOSED_W = 50;      // a building with nobody working in it
 const SEAT_W = 22;
 const BOARD_W = 54;
 const SPEED = 5 / 120;    // walking, u per ms
@@ -55,7 +59,26 @@ const MODEL_OUTFITS = [
 // Show the agent's tab and focus its terminal there.
 function openTab(a) {
   if (a.tab) run("tab.select", { id: a.tab });
-  run("pane.focus", { pane: a.pane });
+  if (a.pane) run("pane.focus", { pane: a.pane });
+}
+
+// Agents on another machine come to its building only to work: idle or done,
+// they go home (out of view).
+const AT_WORK = new Set(["working", "blocked"]);
+
+// For trying the scene without those agents: the "demo" prop adds made-up spaces
+// and agents, e.g. { "spaces": [{ "id": "d1", "name": "api", "machine": "box" }],
+// "agents": [{ "address": "box/t1", "space": "d1", "status": "working" }] }.
+function demo() {
+  const d = props()?.demo;
+  if (!d || typeof d !== "object") return { spaces: [], agents: [] };
+  const sp = Array.isArray(d.spaces) ? d.spaces : [];
+  const names = Object.fromEntries(sp.map((s) => [s.id, s.name]));
+  const ag = (Array.isArray(d.agents) ? d.agents : []).map((a, i) => ({
+    address: `demo/${i}`, pane: null, tab: null, tab_index: 1, tab_name: "demo", app: "demo", title: "demo",
+    space_name: names[a.space] ?? a.space, ...a,
+  }));
+  return { spaces: sp.map((s) => ({ machine: null, ...s })), agents: ag };
 }
 
 function hashOf(text) {
@@ -99,13 +122,22 @@ export default class OfficeRooms extends View {
 
   // Pictures are 4x or 6x: one art pixel is S logical px, 2S physical on a 2x display.
   pic(name) {
-    const live = name.startsWith("c-") || name === "laptop-on";
+    const live = name.startsWith("c-") || name === "laptop-on" || name === "monitor-on";
     return `mods/office-rooms/assets/${name}@${this.S * 2}x.${live ? "webp" : "png"}`;
   }
 
   img(name, xu, yu) {
     const [w, h] = SIZE[name];
     return image(this.pic(name)).absolute().left(this.ox + xu * this.S).top(this.oy + yu * this.S).w(w * this.S).h(h * this.S);
+  }
+
+  // A picture that floats up and down by `amp` u, from (xu, yu + amp) to (xu, yu).
+  // It moves inside a box of its own, so the motion is a small relative offset.
+  bobbing(name, xu, yu, amp, period) {
+    const [w, h] = SIZE[name];
+    const S = this.S;
+    return this.box(xu, yu, w, h + amp).child(image(this.pic(name)).absolute().left(0).w(w * S).h(h * S)
+      .loop("top", { from: amp * S, to: 0, period }));
   }
 
   // A rectangle in art pixels.
@@ -117,35 +149,36 @@ export default class OfficeRooms extends View {
   // Rooms for spaces with agents (this machine first, then each other machine),
   // the waiting room, and the spaces without agents for the whiteboard.
   plan() {
-    const list = agents();
+    const fake = demo();
+    const all = [...spaces(), ...fake.spaces];
+    const machineOf = new Map(all.map((s) => [s.id, s.machine ?? null]));
+    const list = [...agents(), ...fake.agents].filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status));
     const bySpace = new Map();
     for (const a of list) {
       if (!bySpace.has(a.space)) bySpace.set(a.space, []);
       bySpace.get(a.space).push(a);
     }
-    const all = spaces();
-    const ordered = [...all.filter((s) => !s.machine), ...all.filter((s) => s.machine)];
-    const rooms = [], free = [];
-    for (const s of ordered) {
+    const rooms = [], free = [], machines = new Map();
+    for (const s of all) {
       const here = bySpace.get(s.id);
-      if (here?.length) rooms.push({ space: s, agents: here, color: spaceColor(s) });
+      if (s.machine) {
+        if (!machines.has(s.machine)) machines.set(s.machine, []);
+        if (here?.length) machines.get(s.machine).push({ space: s, agents: here, color: spaceColor(s) });
+      } else if (here?.length) rooms.push({ space: s, agents: here, color: spaceColor(s) });
       else free.push(s);
     }
-    return { list, rooms, free };
+    return { list, rooms, free, machines: [...machines].map(([name, rooms]) => ({ name, rooms })) };
   }
 
   // Where everything goes, in u, for a given number of couch seats.
-  layout(rooms, seats) {
+  // The other machines' buildings come after the waiting room and the street; their
+  // x is relative to the annex's start until render knows where that is.
+  layout(rooms, seats, machines) {
     let x = 0;
-    let machine = null;
     const placed = [];
     for (const r of rooms) {
-      if ((r.space.machine ?? null) !== machine) {
-        if (placed.length) x += ANNEX - DIVIDER; // a thicker wall before another machine
-        machine = r.space.machine ?? null;
-      }
       const w = ROOM_PAD + r.agents.length * SLOT;
-      placed.push({ ...r, x, w, annex: Boolean(r.space.machine) && placed.every((p) => p.space.machine !== r.space.machine) });
+      placed.push({ ...r, x, w });
       x += w + DIVIDER;
     }
     const couches = Math.max(1, Math.ceil(seats / 2));
@@ -153,7 +186,21 @@ export default class OfficeRooms extends View {
     const waitX = x;
     // Room for the couches and the whiteboard (at least 170 px, so 85 u at 2 px).
     const waitMin = 6 + couches * (couchW + 4) + 85 + 12;
-    return { placed, waitX, waitMin, couches, couchW };
+    const buildings = [];
+    let ax = machines.length ? STREET : 0;
+    for (const m of machines) {
+      const inner = [];
+      let ix = ax + BRICK;
+      for (const r of m.rooms) {
+        const w = ROOM_PAD + r.agents.length * SLOT;
+        inner.push({ ...r, x: ix, w, remote: true });
+        ix += w + DIVIDER;
+      }
+      const w = inner.length ? ix - DIVIDER + BRICK - ax : CLOSED_W;
+      buildings.push({ name: m.name, x: ax, w, rooms: inner });
+      ax += w + STREET;
+    }
+    return { placed, waitX, waitMin, couches, couchW, buildings, annexW: machines.length ? ax : 0 };
   }
 
   // Lowest free couch seat for everyone headed there; freed once they're back at a desk.
@@ -204,21 +251,27 @@ export default class OfficeRooms extends View {
 
   render(cx) {
     const { width: W, height: H } = this.size;
-    const { list, rooms, free } = this.plan();
+    const { list, rooms, free, machines } = this.plan();
     const seatCount = this.seats(list);
-    const lay = this.layout(rooms, seatCount);
-    const needU = lay.waitX + lay.waitMin;
+    const lay = this.layout(rooms, seatCount, machines);
+    const needU = lay.waitX + lay.waitMin + lay.annexW;
     this.S = needU * 3 <= W && SCENE_H * 3 <= H ? 3 : 2;
     const S = this.S;
     this.ox = 0;
     this.oy = Math.max(0, H - SCENE_H * S);
     const widthU = Math.max(needU, Math.ceil(W / S));
-    const waitW = widthU - lay.waitX;
+    const waitW = widthU - lay.waitX - lay.annexW;
+    const annexX = lay.waitX + waitW;
+    for (const b of lay.buildings) {
+      b.x += annexX;
+      for (const r of b.rooms) r.x += annexX;
+    }
+    const allRooms = [...lay.placed, ...lay.buildings.flatMap((b) => b.rooms)];
     const textSize = S === 3 ? 12 : 10;
 
     // Desks and couch seats, in u.
     const deskOf = {};
-    for (const r of lay.placed) {
+    for (const r of allRooms) {
       r.agents.forEach((a, i) => { deskOf[a.address] = { cx: r.x + 6 + i * SLOT + SLOT / 2, room: r, index: i }; });
     }
     const couchX = (k) => lay.waitX + 6 + k * (lay.couchW + 4);
@@ -227,6 +280,8 @@ export default class OfficeRooms extends View {
 
     // Who goes where: idle to the couch, everyone else to their desk.
     for (const a of list) {
+      // The other building's people are only ever at their desks.
+      if (deskOf[a.address]?.room.remote) { this.spot[a.address] = "desk"; continue; }
       const want = a.status === "idle" ? "couch" : "desk";
       if (!this.started || !this.spot[a.address]) {
         if (!this.trip[a.address]) this.spot[a.address] = want;
@@ -259,9 +314,9 @@ export default class OfficeRooms extends View {
     const back = [], chairs = [], seated = [], desks = [], couchBack = [], onCouch = [], couchFront = [], over = [], walkers = [];
 
     // The floor: wood in the rooms, tiles in the corridor, across the whole strip.
-    for (let x = 0; x < widthU; x += SIZE["floor-wood"][0]) back.push(this.img("floor-wood", x, WALL_H));
-    for (let x = 0; x < widthU; x += SIZE["floor-corridor"][0]) back.push(this.img("floor-corridor", x, ROOM_FLOOR));
-    back.push(this.box(0, ROOM_FLOOR, widthU, 0.34).bg("#b8a888"));
+    for (let x = 0; x < annexX; x += SIZE["floor-wood"][0]) back.push(this.img("floor-wood", x, WALL_H));
+    for (let x = 0; x < annexX; x += SIZE["floor-corridor"][0]) back.push(this.img("floor-corridor", x, ROOM_FLOOR));
+    back.push(this.box(0, ROOM_FLOOR, annexX, 0.34).bg("#b8a888"));
 
     const wall = (xu, wu, wallC, wainC, boardC) => {
       // The wall reaches the top of the block when it's taller than the scene.
@@ -269,7 +324,7 @@ export default class OfficeRooms extends View {
       back.push(this.box(xu, WALL_H - 8, wu, 6).bg(wainC));
       back.push(this.box(xu, WALL_H - 2, wu, 2).bg(boardC));
     };
-    const plate = (xu, maxU, text, color, tip, onClick) => div().id(`plate-${xu}`).absolute().left(this.ox + xu * S).top(this.oy + 3 * S)
+    const plate = (xu, maxU, text, color, tip, onClick, yu = 3) => div().id(`plate-${xu}`).absolute().left(this.ox + xu * S).top(this.oy + yu * S)
       .h(8 * S).max_w(maxU * S).flex().items_center().overflow_hidden().bg("#fff8ec").border_1().border_color(OUTLINE)
       .when(Boolean(tip), (el) => el.tooltip(tip))
       .when(Boolean(onClick), (el) => el.cursor_pointer().on_click(onClick))
@@ -284,13 +339,12 @@ export default class OfficeRooms extends View {
       over.push(plate(r.x + 4, r.w - 8, name, r.color, r.space.machine ? `${name} on ${r.space.machine}` : name,
         () => run("space.select", { id: r.space.id })));
       if (r.w >= 70) back.push(this.img("window", r.x + r.w - 30, 6));
-      // The wall to the next room, down to the corridor; thicker before another machine.
-      const thick = r.annex && r.x > 0;
-      if (thick) back.push(this.box(r.x - ANNEX, 0, ANNEX, ROOM_FLOOR).bg("#8d7a62").border_1().border_color(OUTLINE));
+      // The wall to the next room, down to the corridor.
       back.push(this.box(r.x + r.w, 0, DIVIDER, ROOM_FLOOR).bg("#d9c6a4").border_1().border_color(OUTLINE));
       if (this.oy > 0) back.push(div().absolute().left((r.x + r.w) * S).top(0).w(DIVIDER * S).h(this.oy).bg("#d9c6a4"));
 
       const chairName = `chair-${MARK_KEYS.find((k) => MARK[k] === r.color) ?? "plain"}`;
+      // (The other building's rooms are drawn with it, below.)
       r.agents.forEach((a) => {
         const d = deskOf[a.address];
         chairs.push(this.img(chairName, d.cx - 9, 21));
@@ -301,13 +355,84 @@ export default class OfficeRooms extends View {
         const here = this.spot[a.address] === "desk" && !this.trip[a.address];
         if (here) {
           desks.push(this.img(a.status === "working" ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
-          if (a.status === "blocked") over.push(this.img("bubble-alert", d.cx + 6, 2).loop("top", { from: this.oy + 2 * S, to: this.oy + 1 * S, period: 700 }));
+          if (a.status === "blocked") over.push(this.bobbing("bubble-alert", d.cx + 6, 1, 1, 700));
           if (a.status === "done") over.push(this.img("bubble-done", d.cx + 6, 2));
         }
       });
     }
 
+    // Across the street: a building for each other machine. Brick outside; inside,
+    // a room per space with someone working, on concrete, at desktop computers.
+    if (lay.buildings.length) {
+      const top = -Math.ceil(this.oy / S);
+      back.push(div().absolute().left(annexX * S).top(0).w(lay.annexW * S).h(this.oy + (WALL_H + 4) * S).bg("#cfe8f4"));
+      back.push(this.box(annexX, WALL_H + 4, lay.annexW, ROOM_FLOOR - WALL_H - 4).bg("#8fc47a"));
+      for (let x = annexX; x < annexX + lay.annexW; x += SIZE.sidewalk[0]) back.push(this.img("sidewalk", x, ROOM_FLOOR));
+      for (let x = annexX; x < annexX + lay.annexW; x += SIZE.sidewalk[0]) back.push(this.img("sidewalk", x, ROOM_FLOOR + 16));
+      back.push(this.box(annexX, ROOM_FLOOR - 1, lay.annexW, 1).bg("#9a9fa6"));
+      // The street before each building: a tree and a lamp.
+      for (const b of lay.buildings) {
+        back.push(this.img("tree", b.x - STREET + 4, ROOM_FLOOR - SIZE.tree[1] + 1));
+        back.push(this.img("street-lamp", b.x - 10, ROOM_FLOOR - SIZE["street-lamp"][1] + 1));
+      }
+      for (const b of lay.buildings) {
+        const bw = SIZE.brick[0], bh = SIZE.brick[1];
+        const yTop = Math.floor(top / bh) * bh;
+        // The brick front, clipped to the building, then the rooms cut into it.
+        const brickTiles = [];
+        for (let y = yTop; y < ROOM_FLOOR; y += bh) {
+          for (let x = 0; x < b.w; x += bw) {
+            brickTiles.push(image(this.pic("brick")).absolute().left(x * S).top((y - yTop) * S).w(bw * S).h(bh * S));
+          }
+        }
+        back.push(div().absolute().left(b.x * S).top(this.oy + yTop * S).w(b.w * S).h((ROOM_FLOOR - yTop) * S)
+          .overflow_hidden().children(brickTiles));
+        back.push(this.box(b.x - 1, ROOM_FLOOR - 1, b.w + 2, 2).bg("#7d8696"));
+        over.push(div().absolute().left((b.x + b.w / 2) * S - 60).w(120).top(this.oy + (ROOM_FLOOR + 3) * S).h(8 * S)
+          .flex().items_center().justify_center().child(
+            div().px(2 * S).h(8 * S).flex().items_center().bg("#2f3542").border_1().border_color(OUTLINE).rounded(S)
+              .text_size(textSize).font_semibold().text_color("#ffe9a0").whitespace_nowrap().truncate()
+              .tooltip(`Agents working on ${b.name}`).child(b.name)));
+        if (!b.rooms.length) {
+          // Nobody's at work there: dark windows and a shut door.
+          back.push(this.box(b.x + 8, 8, 12, 10).bg("#3a4150").border_1().border_color(OUTLINE));
+          back.push(this.box(b.x + b.w - 20, 8, 12, 10).bg("#3a4150").border_1().border_color(OUTLINE));
+          back.push(this.box(b.x + b.w / 2 - 6, ROOM_FLOOR - 20, 12, 19).bg("#5a4636").border_1().border_color(OUTLINE));
+          over.push(this.box(b.x, 20, b.w, 6).flex().items_center().justify_center()
+            .child(div().px(1.5 * S).rounded(S).bg("#2f3542").text_size(Math.max(9, textSize - 2)).text_color("#fff8ec").child("gone home")));
+          continue;
+        }
+        for (const r of b.rooms) {
+          back.push(this.box(r.x, HEADER, r.w, WALL_H - HEADER).bg(tint(r.color, 0.9)));
+          back.push(this.box(r.x, WALL_H - 3, r.w, 3).bg(tint(r.color, 0.55)));
+          for (let x = r.x; x < r.x + r.w; x += SIZE["floor-concrete"][0]) {
+            back.push(div().absolute().left(this.ox + x * S).top(this.oy + WALL_H * S)
+              .w(Math.min(SIZE["floor-concrete"][0], r.x + r.w - x) * S).h((ROOM_FLOOR - 1 - WALL_H) * S).overflow_hidden()
+              .child(image(this.pic("floor-concrete")).w(SIZE["floor-concrete"][0] * S).h(SIZE["floor-concrete"][1] * S)));
+          }
+          back.push(this.box(r.x, HEADER, r.w, 1).bg("#3a4150"));
+          const name = r.space.name;
+          over.push(plate(r.x + 3, r.w - 6, name, r.color, `${name} on ${b.name}`, null, 3));
+          const chairName = `chair-${MARK_KEYS.find((k) => MARK[k] === r.color) ?? "plain"}`;
+          r.agents.forEach((a) => {
+            const d = deskOf[a.address];
+            chairs.push(this.img(chairName, d.cx - 9, 21));
+            desks.push(this.box(d.cx - 17, DESK_TOP - 1, SIZE["desk-metal"][0], SIZE["desk-metal"][1]).id(`desk-${a.address}`)
+              .cursor_pointer().tooltip(`${name} on ${b.name}`).on_click(() => openTab(a))
+              .child(image(this.pic("desk-metal")).size_full()));
+            // The monitor stands at the side, so the face stays in view.
+            desks.push(this.img(a.status === "working" ? "monitor-on" : "monitor-off", d.cx + 5, DESK_TOP - 10));
+            if (a.status === "blocked") over.push(this.bobbing("bubble-alert", d.cx + 6, 1, 1, 700));
+          });
+        }
+      }
+    }
+
     // The waiting room.
+    if (lay.buildings.length) {
+      back.push(this.box(annexX - DIVIDER, 0, DIVIDER, SCENE_H).bg("#d9c6a4").border_1().border_color(OUTLINE));
+      if (this.oy > 0) back.push(div().absolute().left((annexX - DIVIDER) * S).top(0).w(DIVIDER * S).h(this.oy).bg("#d9c6a4"));
+    }
     wall(lay.waitX, waitW, "#e4efdc", "#d2e2c6", "#8a9a7a");
     over.push(plate(lay.waitX + 4, 40, "waiting room", "#8fb39a"));
     // The whiteboard: sized in screen px so its text stays readable at either scale,
@@ -351,14 +476,19 @@ export default class OfficeRooms extends View {
     for (const a of list) {
       const who = look[a.address];
       if (!who || !deskOf[a.address]) continue;
-      for (const anim of ["idle", "wave", "cheer", "walk", "run", "sleep"]) preload.add(`${who}-${anim}`);
+      // Only the poses they can switch to next (each loaded picture costs memory):
+      // at a desk, any desk pose and the way out; on the couch, the way back.
+      const remote = deskOf[a.address].room.remote;
+      const next = remote ? ["idle", "wave"] : this.spot[a.address] === "couch" ? ["walk", "run", "idle"]
+        : ["idle", "wave", "cheer", "walk", "run", "sleep"].filter((n) => n !== "walk" || !this.trip[a.address]?.run);
+      for (const anim of next) preload.add(`${who}-${anim}`);
       const trip = this.trip[a.address];
       if (trip) {
         walkers.push(person(a, `${who}-${trip.run ? "run" : "walk"}`, trip.target, trip.dur));
       } else if (this.spot[a.address] === "couch") {
         const at = seatAt(this.seat[a.address] ?? 0);
         onCouch.push(person(a, `${who}-sleep`, at, 1));
-        over.push(this.img("zzz", at.x + 19, 13).loop("top", { from: this.oy + 13 * S, to: this.oy + 10 * S, period: 1600 }));
+        over.push(this.bobbing("zzz", at.x + 19, 10, 3, 1600));
         const room = deskOf[a.address].room;
         over.push(this.box(at.x + 1, 48, SEAT_W - 1, 5).flex().items_center().child(
           div().max_w((SEAT_W - 1) * S).px(1.5 * S).rounded(2 * S).bg(room.color).border_1().border_color(OUTLINE)

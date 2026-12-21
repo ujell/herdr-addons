@@ -164,6 +164,81 @@ def floor_corridor():
     g[8] = ["s"] * w
     return sprite(["".join(r) for r in g], {"t": "#ece6da", "s": "#ddd5c4"}, outline=False)
 
+# ---------------------------------------------------------------- the other building
+# Spaces on other machines work in a building of their own across the street:
+# brick outside, concrete and metal inside, desktop computers instead of laptops.
+
+
+def desk_metal(width=32):
+    grid = ["h" * width] + ["t" * width] * 3 + ["T" * width] + ["f" * width] * 4 + ["F" * width]
+    for _ in range(4):
+        grid.append(".f" + "." * (width - 4) + "f.")
+    return sprite(grid, {"h": "#e4e8ee", "t": "#cdd3dc", "T": "#9aa3b2", "f": "#7d8696", "F": "#626b7a"})
+
+
+def monitor(screen):
+    """A desktop monitor on a stand; screen: "off", or "a"/"b" for two lit frames."""
+    rows = ["mmmmmmmmmmmm"]
+    lit = screen != "off"
+    for y in range(6):
+        if not lit:
+            rows.append("m" + "o" * 10 + "m")
+        else:
+            line = (y + (0 if screen == "a" else 1)) % 3
+            text = {0: "lllllll...", 1: "llll......", 2: "lllllllll."}[line] if y < 5 else ".........."
+            rows.append("m" + "".join("L" if c == "l" else "s" for c in text) + "m")
+    rows += ["mmmmmmmmmmmm", "....mmmm....", "...MMMMMM..."]
+    return sprite(rows, {"m": "#4a5262", "M": "#3a4150", "o": "#5c6678", "s": "#1f3a4a", "L": "#7fe0c8"})
+
+
+def floor_concrete():
+    """A 32x16 tile of polished concrete (no outline)."""
+    w, h = 32, 16
+    g = [["t"] * w for _ in range(h)]
+    for y in range(h):
+        g[y][0] = "s"
+    g[0] = ["s"] * w
+    for x, y in ((7, 4), (20, 9), (13, 12), (26, 3)):
+        g[y][x] = "d"
+    return sprite(["".join(r) for r in g], {"t": "#c8ccd2", "s": "#b4b9c1", "d": "#bcc1c8"}, outline=False)
+
+
+def brick():
+    """A 16x8 tile of the other building's brick front (no outline)."""
+    g = []
+    for y in range(8):
+        if y in (3, 7):
+            g.append("m" * 16)
+        elif y < 3:
+            g.append("bbbbbbbmbbbbbbbm")
+        else:
+            g.append("bbbmbbbbbbbmbbbb")
+    return sprite(g, {"b": "#b0614a", "m": "#d9c3a8"}, outline=False)
+
+
+def sidewalk():
+    """A 16x16 tile of pavement in front of the buildings (no outline)."""
+    g = [["t"] * 16 for _ in range(16)]
+    for y in range(16):
+        g[y][15] = "s"
+    g[15] = ["s"] * 16
+    return sprite(["".join(r) for r in g], {"t": "#cfd2d6", "s": "#b6bac0"}, outline=False)
+
+
+def tree():
+    grid = [
+        "....gggggg....", "..gggGggggg...", ".ggGggggGgggg.", "gggggGgggggGgg", "gGgggggggGgggg",
+        "ggggGgggggggGg", ".gggggGggGggg.", "..ggggggggggg.", "....ggggggg...", "......tt......",
+        "......tt......", "......tt......", "......tt......", "......tt......", ".....tTTt.....",
+    ]
+    return sprite(grid, {"g": "#6cbf6a", "G": "#4f9a50", "t": "#8a6040", "T": "#6e4a30"})
+
+
+def street_lamp(lit):
+    grid = [".yyyy.", "yyyyyy", ".pppp.", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..",
+            "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", ".pppp."]
+    return sprite(grid, {"y": "#ffe9a0" if lit else "#d8dde4", "p": "#4a5262"})
+
 # ---------------------------------------------------------------- output
 
 
@@ -220,6 +295,14 @@ def main():
     save_still("zzz", zzz(), sizes)
     save_still("floor-wood", floor_wood(), sizes)
     save_still("floor-corridor", floor_corridor(), sizes)
+    save_still("desk-metal", desk_metal(), sizes)
+    save_still("monitor-off", monitor("off"), sizes)
+    save_anim("monitor-on", [monitor("a"), monitor("b")], 400, sizes)
+    save_still("floor-concrete", floor_concrete(), sizes)
+    save_still("brick", brick(), sizes)
+    save_still("sidewalk", sidewalk(), sizes)
+    save_still("tree", tree(), sizes)
+    save_still("street-lamp", street_lamp(False), sizes)
 
     js = [
         "// Built by tools/build-assets.py: don't edit by hand.",

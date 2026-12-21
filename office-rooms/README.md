@@ -11,8 +11,10 @@ the space's color, with a desk per agent.
   again, they walk back. No trip takes more than 3 seconds: from far rooms they
   run.
 - Spaces without agents are listed on the waiting room's whiteboard.
-- Rooms of spaces on other Herdr machines follow this machine's, behind a
-  thicker wall.
+- Each other Herdr machine has a brick building of its own across the street,
+  with desktop computers. Its agents show up there only while they work or
+  wait for you; idle or done, they've gone home. With nobody at work, the
+  building's windows are dark.
 
 Hover a person for their space, title and status; click them or their desk to
 go to their terminal. Click a room's nameplate or a name on the whiteboard to
@@ -86,6 +88,17 @@ matches.
 Outfits: `plain`, `claude`, `qwen4`, `qwen3.6`, `qwen3.8`, `deepseek-v4`,
 `deepseek-v4.1`, `gemma`, `scarf` (green hoodie and pink scarf, matched by no
 model), `llama`, `mistral`, `nemotron`, `nuextract`, `glm`.
+
+To see the scene with agents you don't have, give a block a `demo` prop with
+made-up spaces and agents. They are drawn like real ones, and clicking them
+does nothing:
+
+```json
+"props": { "demo": {
+  "spaces": [{ "id": "d1", "name": "api", "machine": "build-box" }],
+  "agents": [{ "space": "d1", "status": "working" }, { "space": "d1", "status": "blocked" }]
+} }
+```
 
 ## The pictures
 
