@@ -12,15 +12,16 @@ the space's color, with a desk per agent.
   sleeping pod turn up as needed, in a different order each time the office
   opens. When they have work again, they walk back. No trip takes more than 3
   seconds: from far rooms they run.
-- Spaces without agents are listed on the waiting room's whiteboard.
+- Spaces without agents are free rooms behind a door at the end of the waiting
+  room; its sign says how many. Click the door for a key to each.
 - Each other Herdr machine has a brick building of its own across the street,
   with desktop computers. Its agents show up there only while they work or
   wait for you; idle or done, they've gone home. With nobody at work, the
   building's windows are dark.
 
 Hover a person for their space, title and status; click them or their desk to
-go to their terminal. Click a room's nameplate or a name on the whiteboard to
-show that space.
+open their tab. Click a room's nameplate, or a key behind the door, to show
+that space.
 
 An agent's clothes show its model: Claude Code agents wear a terracotta hoodie;
 OpenCode agents wear their model's outfit (Qwen, DeepSeek, Gemma, Llama,
