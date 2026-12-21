@@ -12,7 +12,8 @@ the space's color, with a desk per agent.
   nook with curtains and a game console with two beanbags turn up as needed,
   in a different order each time the office opens, with one place to spare:
   now and then someone gets up and goes to a free place at another station.
-  When they have work again, they walk back. No trip takes more than 3
+  A station stays once it's there, so the office keeps its size, until the
+  office opens again or the pane gets too narrow for it. When they have work again, they walk back. No trip takes more than 3
   seconds: from far rooms they run.
 - Spaces without agents are free rooms behind a door in a hall between the
   rooms and the waiting room; a dot-matrix board over it shows how many. Click the door for a key to each.

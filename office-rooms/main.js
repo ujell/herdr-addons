@@ -328,10 +328,11 @@ export default class OfficeRooms extends View {
     return { list, rooms, free, machines: out };
   }
 
-  // Where everything goes, in u, for a given number of waiting room places.
+  // Where everything goes, in u, for a given number of waiting room places and
+  // at least `keep` stations.
   // The other machines' buildings come after the waiting room and the street; their
   // x is relative to the annex's start until render knows where that is.
-  layout(rooms, seats, machines) {
+  layout(rooms, seats, machines, keep = 0) {
     let x = 0;
     const placed = [];
     for (const r of rooms) {
@@ -346,7 +347,7 @@ export default class OfficeRooms extends View {
     const stations = [];
     let sx = waitX + 8, places = 0;
     // One place more than needed, so someone on a break can go somewhere else.
-    for (let k = 0; places < seats + 1; k++) {
+    for (let k = 0; places < seats + 1 || k < keep; k++) {
       const kind = this.order[k % this.order.length];
       const st = STATIONS[kind];
       stations.push({ kind, x: sx, first: places, count: st.slots.length });
@@ -448,8 +449,15 @@ export default class OfficeRooms extends View {
     const { width: W, height: H } = this.size;
     const { list, rooms, free, machines } = this.plan();
     const seatCount = this.seats(list);
-    const lay = this.layout(rooms, seatCount, machines);
-    const needU = lay.waitX + lay.waitMin + lay.annexW;
+    // A station, once there, stays while the office is open, so the office doesn't
+    // change size each time someone comes back to work; unless it no longer fits.
+    let lay = this.layout(rooms, seatCount, machines, this.keptStations ?? 0);
+    let needU = lay.waitX + lay.waitMin + lay.annexW;
+    if (needU > Math.ceil(W / 2) && (this.keptStations ?? 0) > 0) {
+      lay = this.layout(rooms, seatCount, machines);
+      needU = lay.waitX + lay.waitMin + lay.annexW;
+    }
+    this.keptStations = lay.stations.length;
     this.S = needU * 3 <= W && SCENE_H * 3 <= H ? 3 : 2;
     const S = this.S;
     this.ox = 0;
@@ -659,14 +667,13 @@ export default class OfficeRooms extends View {
     // swings open onto a rack with a key for each; a key opens its space.
     const door = (key, hallU, freeList, sign, signTip) => {
       const doorX = hallU + (LOBBY_W - DOOR_W) / 2;
-      // Something on the floor either side of the door, picked by the hall.
+      // A plant beside the door, picked by the hall, on one side or the other.
       const h = hashOf(key) + this.picFrom;
-      for (const [k, side] of [[0, -1], [1, 1]]) {
-        const pot = POTS[(h + k * 3) % POTS.length];
-        const [pw, ph] = SIZE[pot];
-        const px = side < 0 ? hallU + (doorX - hallU - pw) / 2 : doorX + DOOR_W + (hallU + LOBBY_W - doorX - DOOR_W - pw) / 2;
-        back.push(this.img(pot, Math.round(px), 48 - ph));
-      }
+      const plants = POTS.filter((p) => p !== "floor-lamp");
+      const pot = plants[h % plants.length];
+      const [pw, ph] = SIZE[pot];
+      const px = h % 2 ? hallU + (doorX - hallU - pw) / 2 : doorX + DOOR_W + (hallU + LOBBY_W - doorX - DOOR_W - pw) / 2;
+      back.push(this.img(pot, Math.round(px), 48 - ph));
       const open = this.doorOpen === key && freeList.length > 0;
       const toggle = (_e, cx) => { this.doorOpen = this.doorOpen === key ? null : key; cx.notify(); };
       back.push(this.box(doorX, 47 - SIZE.door[1], SIZE.door[0], SIZE.door[1]).id(`door-${key}`)
