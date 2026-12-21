@@ -36,6 +36,7 @@ const RUN_FROM = 1.6;     // and from this many times walking speed, they run
 const PERSON = [26, 28];
 const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flower", "wave", "heart", "stripes"]
   .map((k) => `picture-${k}`);
+const DECOS = ["clock", "shelf", "calendar", "cork", "hanging", "rocket"].map((k) => `deco-${k}`);
 const MONO = "Geist Mono";   // Herdr's own monospace font, for the boards
 const BREAK_MS = 12000;      // how often someone on a break may get up for something else
 const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
@@ -520,11 +521,18 @@ export default class OfficeRooms extends View {
     let picN = this.picFrom;
     const decorate = (r) => {
       const n = r.agents.length;
-      const spots = n > 1 ? Array.from({ length: n - 1 }, (_, i) => r.x + 6 + (i + 1) * SLOT - 11) : [r.x + r.w - 26];
+      // A window every three desks, between two of them (one desk: behind it).
+      const spots = n > 1 ? Array.from({ length: n - 1 }, (_, i) => i + 1).filter((i) => (i - 1) % 3 === 0)
+        .map((i) => r.x + 6 + i * SLOT - 11) : [r.x + r.w - 26];
       for (const x of spots) back.push(this.img(windowPic, x, 6));
       const narrow = r.w < 70;
       lamps.push({ x: r.x + r.w / 2 + (narrow ? 5 : 0) });
       back.push(this.img(PICTURES[picN++ % PICTURES.length], narrow ? r.x + 2 : r.x + Math.round(r.w / 4) - 9, -TOP_BAND + 1));
+      // In the wider rooms, something else on the wall too, picked by the room.
+      if (!narrow) {
+        const deco = DECOS[(hashOf(r.space.id) + this.picFrom) % DECOS.length];
+        back.push(this.img(deco, r.x + Math.round(r.w * 3 / 4) - Math.round(SIZE[deco][0] / 2), -TOP_BAND + 1));
+      }
     };
     // A dot-matrix board: amber light on black, the lines given.
     const board = (big, small) => div().flex().flex_col().items_center().min_w(DOOR_W * S).px(2 * S).py(S)
@@ -613,10 +621,8 @@ export default class OfficeRooms extends View {
     // door under a sign with how many there are.
     wall(lay.lobbyX, LOBBY_W, "#f3ead8", "#e2d4b8", "#a08a6a");
     divider(lay.lobbyX + LOBBY_W);
-    // The board turns over by itself: the count, then the free rooms' names.
-    const words = free.length ? [free.length === 1 ? "FREE ROOM" : "FREE ROOMS", ...free.map((f) => f.name.toUpperCase())] : ["ALL BUSY"];
     door("local", lay.lobbyX, free,
-      board(String(free.length).padStart(2, "0"), div().max_w((LOBBY_W + WALL_W - 6) * S).truncate().frames(words, 1800)),
+      board(String(free.length).padStart(2, "0"), div().child(free.length === 1 ? "FREE ROOM" : "FREE ROOMS")),
       free.length ? `Free rooms: ${free.map((f) => f.name).join(", ")}` : "Every space has agents");
 
     // The other machines' offices, each behind a brick wall where this one ends, in
@@ -631,8 +637,7 @@ export default class OfficeRooms extends View {
       wall(b.hall, LOBBY_W, st.hall, mix(st.hall, "#000000", 0.08), st.trim);
       divider(b.hall + LOBBY_W);
       door(`m-${b.name}`, b.hall, b.free,
-        board(null, div().max_w((LOBBY_W + WALL_W - 6) * S).truncate()
-          .frames(b.free.length ? [b.name.toUpperCase(), `${b.free.length} FREE`] : [b.name.toUpperCase()], 2200)),
+        board(null, div().max_w((LOBBY_W + WALL_W - 6) * S).truncate().child(b.name.toUpperCase())),
         `${b.name}: ${b.free.length} free room${b.free.length === 1 ? "" : "s"}`);
       if (!b.rooms.length) {
         // Nobody's at work there: the lights are off.
@@ -675,11 +680,15 @@ export default class OfficeRooms extends View {
     wall(lay.waitX, waitW, "#e4efdc", "#d2e2c6", "#8a9a7a");
     lamps.push({ x: lay.waitX + Math.min(waitW / 2, 60) });
     back.push(this.img(PICTURES[picN++ % PICTURES.length], lay.waitX + Math.min(waitW / 2, 60) + 18, -TOP_BAND + 1));
-    // Windows along it, and a picture over every other one, short of the plate.
-    for (let x = lay.waitX + 20, k = 0; x + 22 < lay.waitX + waitW - 80; x += 70, k++) {
-      back.push(this.img(windowPic, x, 6));
-      if (k % 2 === 1 && Math.abs(x - (lay.waitX + Math.min(waitW / 2, 60))) > 40) {
-        back.push(this.img(PICTURES[picN++ % PICTURES.length], x + 2, -TOP_BAND + 1));
+    // A few windows along it, short of the plate, and on the wall above, now a
+    // picture, now something else.
+    const lampX = lay.waitX + Math.min(waitW / 2, 60);
+    for (let x = lay.waitX + 30, k = 0; x + 22 < lay.waitX + waitW - 80; x += 160, k++) {
+      if (k > 0) back.push(this.img(windowPic, x, 6));
+      const above = x + 80;
+      if (Math.abs(above - lampX) > 40 && above + 24 < lay.waitX + waitW - 80) {
+        const name = k % 2 ? PICTURES[picN++ % PICTURES.length] : DECOS[(k + this.picFrom) % DECOS.length];
+        back.push(this.img(name, above, -TOP_BAND + 1));
       }
     }
     // Its plate at the far end, by the plant, clear of the stations and the Zs.
@@ -727,7 +736,9 @@ export default class OfficeRooms extends View {
     const person = (a, name, pos, dur, rel = false) => {
       const [w, h] = SIZE[name];
       const [ox, oy] = rel ? [0, 0] : [this.ox, this.oy];
-      return div().id(`p-${a.address}`).absolute().left(ox + pos.x * S).top(oy + pos.y * S).w(w * S).h(h * S)
+      // In the pod the position is the window's, not the scene's: another id, so
+      // nobody glides between the two kinds of position.
+      return div().id(`${rel ? "pod" : "p"}-${a.address}`).absolute().left(ox + pos.x * S).top(oy + pos.y * S).w(w * S).h(h * S)
         .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
         .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${a.status}`)
         .on_click(() => openTab(a))

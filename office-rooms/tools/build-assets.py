@@ -306,6 +306,71 @@ def picture(kind):
                          "m": "#8a94a6", "n": "#22284a", "h": "#ffd6e2"})
 
 
+def wall_deco(kind):
+    """Things on the wall beside the pictures: a clock, a bookshelf, a calendar, a
+    corkboard, a hanging plant or a rocket poster."""
+    if kind == "clock":
+        g = []
+        for y in range(11):
+            row = ""
+            for x in range(11):
+                d = (x - 5) ** 2 + (y - 5) ** 2
+                row += "r" if 20 <= d <= 30 else "w" if d < 20 else "."
+            g.append(row)
+        g = [list(r) for r in g]
+        for y in range(2, 6):
+            g[y][5] = "k"
+        for x in range(5, 8):
+            g[5][x] = "k"
+        return sprite(["".join(r) for r in g], {"r": "#5a6272", "w": "#fbfaf6", "k": "#2b2020"})
+    if kind == "shelf":
+        books = "abcdabdcab"
+        heights = [6, 5, 6, 4, 6, 5, 6, 5, 4, 6]
+        g = []
+        for y in range(7):
+            row = ""
+            for x in range(20):
+                i = x // 2
+                row += books[i] if i < len(books) and x < 18 and y >= 7 - heights[i] else "."
+            g.append(row)
+        g += ["w" * 20, ".W................W."]
+        return sprite(g, {"a": "#e0504a", "b": "#4a6cc0", "c": "#f2c84b", "d": "#5fb86a", "w": "#a8744a", "W": "#8f5f3a"})
+    if kind == "calendar":
+        g = ["rrrrrrrrrr", "rrrrrrrrrr"] + ["pppppppppp"] * 9
+        g = [list(r) for r in g]
+        for y in range(3, 10, 2):
+            for x in range(1, 10, 2):
+                g[y][x] = "d"
+        g[5][5] = "x"
+        return sprite(["".join(r) for r in g], {"r": "#e0504a", "p": "#fbfaf6", "d": "#9aa0ac", "x": "#e0504a"})
+    if kind == "cork":
+        g = [["c"] * 20 for _ in range(11)]
+        for (x0, y0, col) in ((2, 1, "y"), (9, 2, "p"), (14, 1, "b"), (4, 6, "g"), (12, 6, "y")):
+            for y in range(y0, y0 + 4):
+                for x in range(x0, x0 + 4):
+                    g[y][x] = col
+            g[y0][x0 + 1] = "r"
+        rows = ["F" * 22] + ["F" + "".join(r) + "F" for r in g] + ["F" * 22]
+        return sprite(rows, {"F": "#8f5f3a", "c": "#c99a62", "y": "#fff3a0", "p": "#ffc4d6", "b": "#bfe4f6",
+                             "g": "#c8f0c0", "r": "#e0504a"})
+    if kind == "hanging":
+        g = ["...kk...", "..k..k..", ".k....k.", "pppppppp", "pPPPPPPp", ".pppppp.",
+             "gg.gg.gg", "g..g...g", "g..g...g", "...g....", "...g...."]
+        return sprite(g, {"k": "#6a5a4a", "p": "#e08a68", "P": "#c46e50", "g": "#5fb86a"})
+    # a rocket poster
+    g = [["n"] * 12 for _ in range(15)]
+    rocket = ["............", ".....ww.....", "....wwww....", "....wbbw....", "....wwww....", "....wwww....",
+              "...rwwwwr...", "...r.oo.r...", ".....yy.....", "......y.....", "............"]
+    for y, row in enumerate(rocket):
+        for x, ch in enumerate(row):
+            if ch != ".":
+                g[y + 1][x] = ch
+    g[2][2] = g[5][9] = g[12][3] = g[10][10] = "s"
+    rows = ["F" * 14] + ["F" + "".join(r) + "F" for r in g] + ["F" * 14]
+    return sprite(rows, {"F": "#f4efe4", "n": "#22284a", "w": "#e8ecf2", "b": "#7fc0f4", "r": "#e0504a",
+                         "o": "#f6a05a", "y": "#ffd36a", "s": "#fff6c8"})
+
+
 def pendant(lit):
     """A ceiling lamp's shade (12x5); its cord is drawn by the mod."""
     grid = ["....ssss....", "..ssssssss..", ".ssssssssss.", "ssssssssssss", "...bbbbbb..."]
@@ -594,6 +659,8 @@ def main():
     save_still("pod-glass", pod(True), sizes)
     for kind in ("hills", "sunset", "shapes", "cat", "mountain", "planet", "flower", "wave", "heart", "stripes"):
         save_still(f"picture-{kind}", picture(kind), sizes)
+    for kind in ("clock", "shelf", "calendar", "cork", "hanging", "rocket"):
+        save_still(f"deco-{kind}", wall_deco(kind), sizes)
     save_still("pendant", pendant(False), sizes)
     save_still("pendant-on", pendant(True), sizes)
     for kind in ("pink", "yellow", "blue"):

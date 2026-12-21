@@ -14,8 +14,7 @@ the space's color, with a desk per agent.
   free place at another station. When they have work again, they walk back. No trip takes more than 3
   seconds: from far rooms they run.
 - Spaces without agents are free rooms behind a door in a hall between the
-  rooms and the waiting room; a dot-matrix board over it shows how many and
-  turns over through their names. Click the door for a key to each.
+  rooms and the waiting room; a dot-matrix board over it shows how many. Click the door for a key to each.
 - Behind a brick wall where this office ends, each other Herdr machine has an
   office of its own, each in a different style (floor, desks, screens, walls):
   a hall with the machine's name and its own free rooms' door, then a room per
