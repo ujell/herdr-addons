@@ -567,7 +567,7 @@ OUTFITS = {
     },
     "deepseek-v4": {
         "label": "DeepSeek V4",
-        "colors": {"c": "#4a6cc0", "C": "#3a56a0", "d": "#ffd45e"},
+        "colors": {"c": "#2e4592", "C": "#223676", "d": "#ffd45e"},
         "rows": {1: "............d.........",
                  2: "...........d..........",
                  3: "..........ddd.........",
@@ -576,7 +576,7 @@ OUTFITS = {
     },
     "deepseek-v4.1": {
         "label": "DeepSeek V4.1",
-        "colors": {"c": "#6aa6e8", "C": "#4e8ad0", "d": "#ffd45e", "k": "#eaf4ff"},
+        "colors": {"c": "#7cc0f4", "C": "#5aa2dc", "d": "#ffd45e", "k": "#eaf4ff"},
         "rows": {0: ".......kkkkkkkk.......",
                  1: "............d.........",
                  2: "...........d..........",

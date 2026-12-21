@@ -19,9 +19,10 @@ the space's color, with a desk per agent.
   office of its own, each in a different style (floor, desks, screens, walls):
   a hall with the machine's name and its own free rooms' door, then a room per
   space. Their agents show up only while they work or wait for you; idle or
-  done, they've gone home, and with nobody at work the lights are off.
+  done, they've gone home, and with nobody at work the lights are off over an
+  empty desk.
 - With a location set, the office follows the sun: at dusk the windows show a
-  sunset, at night stars, the scene dims and the lamps come on.
+  sunset, at night stars, and the lamps come on.
 
 Hover a person for their space, title and status; click them or their desk to
 open their tab. Click a room's nameplate, or a key behind the door, to show
@@ -31,7 +32,9 @@ An agent's clothes show its model: Claude Code agents wear a terracotta hoodie;
 OpenCode agents wear their model's outfit (Qwen, DeepSeek, Gemma, Llama,
 Mistral, Nemotron, NuExtract, GLM), and anything else a plain grey tee. Who the
 person is (hair, skin, glasses, hats) is separate from the model: each outfit
-comes with six different people.
+comes with six different people. A sticker on each desk names who provides the
+model: OpenCode's provider, or `anthropic` for Claude Code (hover it for the
+full model).
 
 ## Install
 
@@ -107,8 +110,9 @@ light instead.
 ```
 
 To see the scene with agents you don't have, give a block a `demo` prop with
-made-up spaces and agents. They are drawn like real ones, and clicking them
-does nothing:
+made-up spaces and agents (an agent may name a `model`, such as
+`"provider/deepseek-v4"`). They are drawn like real ones, and clicking them does
+nothing:
 
 ```json
 "props": { "demo": {

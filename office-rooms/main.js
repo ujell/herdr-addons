@@ -126,8 +126,24 @@ function tint(hex, white) {
   return "#" + c.map((v) => Math.round(v + (255 - v) * white).toString(16).padStart(2, "0")).join("");
 }
 
+// The agent's model, "provider/model" for OpenCode (from the spaces mod); a demo
+// agent may name one.
+function modelOf(a) {
+  if (a.model) return String(a.model);
+  return a.app === "claude-code" ? "claude" : String((shared(MODELS) ?? {})[a.address] ?? "");
+}
+
+// Who provides the model, for the label on the desk: OpenCode's provider, or the
+// maker of the agent's app.
+const APP_PROVIDERS = { "claude-code": "anthropic", codex: "openai", gemini: "google" };
+function providerOf(a) {
+  const model = modelOf(a);
+  if (model.includes("/")) return model.split("/")[0];
+  return APP_PROVIDERS[a.app] ?? "";
+}
+
 function outfitOf(a) {
-  const model = a.app === "claude-code" ? "claude" : String((shared(MODELS) ?? {})[a.address] ?? "");
+  const model = a.app === "claude-code" && !a.model ? "claude" : modelOf(a);
   const own = props()?.outfits;
   if (own && typeof own === "object") {
     for (const [part, outfit] of Object.entries(own)) {
@@ -464,6 +480,14 @@ export default class OfficeRooms extends View {
         div().px(1.5 * S).text_size(textSize).font_semibold().text_color("#4a3a30").whitespace_nowrap().truncate().child(text),
       ]);
 
+    // A small sticker on the desk's front with who provides the agent's model.
+    const providerTag = (a, cxU) => {
+      const name = providerOf(a);
+      if (!name) return div();
+      return this.box(cxU - 15, DESK_TOP + 5, 30, 5).flex().items_center().justify_center().child(
+        div().max_w(28 * S).px(S).h(4.5 * S).flex().items_center().bg("#fff8ec").border_1().border_color(OUTLINE).rounded(S)
+          .text_size(9).text_color("#4a3a30").whitespace_nowrap().truncate().tooltip(modelOf(a) || name).child(name));
+    };
     for (const r of lay.placed) {
       wall(r.x, r.w, tint(r.color, 0.84), tint(r.color, 0.72), tint(r.color, 0.45));
       const name = r.space.name;
@@ -488,6 +512,7 @@ export default class OfficeRooms extends View {
         desks.push(this.box(d.cx - 17, DESK_TOP - 1, SIZE.desk[0], SIZE.desk[1]).id(`desk-${a.address}`)
           .cursor_pointer().tooltip(`${a.space_name} · ${a.tab_name || `tab ${a.tab_index}`}`)
           .on_click(() => openTab(a)).child(image(this.pic("desk")).size_full()));
+        desks.push(providerTag(a, d.cx));
         // Flowers on some desks.
         const h = hashOf(a.address);
         if (h % 3 === 0) desks.push(this.img(VASES[(h >>> 3) % VASES.length], d.cx + 9, DESK_TOP - 10));
@@ -510,7 +535,7 @@ export default class OfficeRooms extends View {
         .cursor_pointer().tooltip(freeList.length ? freeList.map((f) => f.name).join(", ") : "No free rooms")
         .on_click(toggle).child(image(this.pic(open ? "door-open" : "door")).size_full()));
       over.push(div().id(`sign-${key}`).absolute().left((hallU - WALL_W / 2) * S).w((LOBBY_W + WALL_W) * S)
-        .top(this.oy + 2 * S).h(11 * S).flex().items_center().justify_center()
+        .top(this.oy - 4 * S).h(18 * S).flex().items_end().justify_center()
         .child(sign.id(`sign-in-${key}`).cursor_pointer().tooltip(signTip).on_click(toggle)));
       if (!open) return;
       // The key rack: in screen px so the names stay readable; it grows up the wall.
@@ -539,7 +564,7 @@ export default class OfficeRooms extends View {
     wall(lay.lobbyX, LOBBY_W, "#f3ead8", "#e2d4b8", "#a08a6a");
     divider(lay.lobbyX + LOBBY_W);
     door("local", lay.lobbyX, free,
-      div().flex().items_center().gap(1.5 * S).px(2 * S).h(10 * S).bg("#2f6a4a").border_1().border_color(OUTLINE).rounded(S)
+      div().flex().flex_col().items_center().px(2 * S).pb(0.5 * S).bg("#2f6a4a").border_1().border_color(OUTLINE).rounded(S)
         .children([
           div().text_size(textSize + 8).font_bold().text_color("#ffe9a0").child(String(free.length)),
           div().text_size(Math.max(9, textSize - 2)).font_semibold().text_color("#ffffff").whitespace_nowrap()
@@ -570,9 +595,14 @@ export default class OfficeRooms extends View {
         // Nobody's at work there: the lights are off.
         const x = b.hall + LOBBY_W + DIVIDER;
         wall(x, CLOSED_W, st.wall("#8a90a0"), st.wain("#8a90a0"), st.trim);
-        back.push(div().absolute().left(x * S).top(0).w(CLOSED_W * S).h(this.oy + ROOM_FLOOR * S).bg("#14183888"));
-        over.push(this.box(x, 20, CLOSED_W, 6).flex().items_center().justify_center()
-          .child(div().px(1.5 * S).rounded(S).bg("#2f3542").text_size(Math.max(9, textSize - 2)).text_color("#fff8ec").child("gone home")));
+        divider(x + CLOSED_W);
+        // An empty desk, the chair pushed in, the screen off.
+        const cxU = x + 6 + SLOT / 2;
+        chairs.push(this.img("chair-plain", cxU - 9, 21));
+        desks.push(this.img(st.desk, cxU - 17, DESK_TOP - 1));
+        desks.push(st.screen === "monitor" ? this.img("monitor-off", cxU + 5, DESK_TOP - 10) : this.img("laptop-off", cxU - 7, DESK_TOP - 4));
+        couchFront.push(div().absolute().left(x * S).top(0).w(CLOSED_W * S).h(this.oy + ROOM_FLOOR * S).bg("#14183870")
+          .tooltip(`Nobody at work on ${b.name}`).id(`closed-${b.name}`));
         continue;
       }
       for (const r of b.rooms) {
@@ -593,6 +623,7 @@ export default class OfficeRooms extends View {
           // A monitor stands at the side, so the face stays in view.
           desks.push(st.screen === "monitor" ? this.img(on ? "monitor-on" : "monitor-off", d.cx + 5, DESK_TOP - 10)
             : this.img(on ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
+          desks.push(providerTag(a, d.cx));
           if (a.status === "blocked") over.push(this.bobbing("bubble-alert", d.cx + 6, 1, 1, 700));
         });
       }
@@ -697,9 +728,9 @@ export default class OfficeRooms extends View {
     const warm = div().absolute().left(0).top(0).w(1).h(1).overflow_hidden().opacity(0.01)
       .children([...preload].filter((n) => SIZE[n]).map((n) => image(this.pic(n)).w(1).h(1)));
 
-    // The dark: a blue veil over the scene, under the lamplight and the labels.
+    // Evening: the lamps are on, so only a faint blue veil, under the lamplight and the labels.
     const shade = dark > 0 ? [div().absolute().left(0).top(0).size_full()
-      .bg(`#141838${Math.round(dark * 0.3 * 255).toString(16).padStart(2, "0")}`)] : [];
+      .bg(`#141838${Math.round(dark * 0.1 * 255).toString(16).padStart(2, "0")}`)] : [];
 
     this.started = true;
     return div().id("office-rooms").size_full().relative().overflow_hidden().bg("#ece6da")
