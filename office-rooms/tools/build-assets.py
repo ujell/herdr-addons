@@ -164,6 +164,58 @@ def floor_corridor():
     g[8] = ["s"] * w
     return sprite(["".join(r) for r in g], {"t": "#ece6da", "s": "#ddd5c4"}, outline=False)
 
+# ---------------------------------------------------------------- decorations
+
+
+def picture(kind):
+    """A small framed picture (18x13): a landscape, a sunset, shapes or a cat."""
+    w, h = 16, 11
+    g = [["." for _ in range(w)] for _ in range(h)]
+    for y in range(h):
+        for x in range(w):
+            if kind == "hills":
+                g[y][x] = "s" if y < 5 else "g" if (y - 5) * 3 > abs(x - 5) * 1 or y > 7 else "s"
+                if y >= 6 and abs(x - 11) < y - 4:
+                    g[y][x] = "G"
+                if (x, y) in ((3, 1), (4, 1), (2, 2), (3, 2), (4, 2), (5, 2)):
+                    g[y][x] = "c"
+            elif kind == "sunset":
+                g[y][x] = "o" if y < 3 else "p" if y < 6 else "w"
+                if (x - 8) ** 2 + (y - 6) ** 2 < 7 and y < 7:
+                    g[y][x] = "y"
+                if y >= 7:
+                    g[y][x] = "W" if (x + y) % 4 else "w"
+            elif kind == "shapes":
+                g[y][x] = "b"
+                if (x - 5) ** 2 + (y - 5) ** 2 < 9:
+                    g[y][x] = "y"
+                if 9 <= x <= 13 and 2 <= y <= 8 and x - 9 <= (y - 2):
+                    g[y][x] = "r"
+            else:  # a cat
+                g[y][x] = "B"
+                cat = ["................", "......k...k.....", "......kk.kk.....", "......kkkkk.....",
+                       "......kwkwk.....", "......kkkkk.....", ".....kkkkkkk....", "....kkkkkkkkk...",
+                       "....kkkkkkkkk.k.", "....kkkkkkkkkk..", "................"]
+                if cat[y][x] != ".":
+                    g[y][x] = cat[y][x]
+    rows = ["F" * (w + 2)] + ["F" + "".join(r) + "F" for r in g] + ["F" * (w + 2)]
+    return sprite(rows, {"F": "#8a6040", "s": "#bfe4f6", "g": "#7cc46e", "G": "#5a9a58", "c": "#ffffff",
+                         "o": "#f6a05a", "p": "#e86a8a", "y": "#ffd36a", "w": "#4a6aa0", "W": "#6a8ac0",
+                         "b": "#f4efe4", "r": "#e0504a", "B": "#f2dcc0", "k": "#4a4040"})
+
+
+def pendant(lit):
+    """A ceiling lamp's shade (12x5); its cord is drawn by the mod."""
+    grid = ["....ssss....", "..ssssssss..", ".ssssssssss.", "ssssssssssss", "...bbbbbb..."]
+    return sprite(grid, {"s": "#f2c84b" if lit else "#e0b040", "b": "#fff6c8" if lit else "#d8cfa8"})
+
+
+def vase(kind):
+    """A little vase of flowers for a desk (7x9)."""
+    flower = {"pink": ("#f08aa8", "#d06c8c"), "yellow": ("#ffd36a", "#e0a838"), "blue": ("#7fa8f0", "#5a80d0")}[kind]
+    grid = [".f.f.f.", "fFfFfFf", ".f.f.f.", "..lll..", "...l...", "..vvv..", ".vvvvv.", ".vVvvv.", "..vvv.."]
+    return sprite(grid, {"f": flower[0], "F": flower[1], "l": "#5fb86a", "v": "#cfe8f4", "V": "#ffffff"})
+
 # ---------------------------------------------------------------- waiting room stations
 
 
@@ -402,6 +454,12 @@ def main():
     save_still("vending-machine", vending_machine(), sizes)
     save_still("pod", pod(False), sizes)
     save_still("pod-glass", pod(True), sizes)
+    for kind in ("hills", "sunset", "shapes", "cat"):
+        save_still(f"picture-{kind}", picture(kind), sizes)
+    save_still("pendant", pendant(False), sizes)
+    save_still("pendant-on", pendant(True), sizes)
+    for kind in ("pink", "yellow", "blue"):
+        save_still(f"vase-{kind}", vase(kind), sizes)
     save_still("door", door(False), sizes)
     save_still("door-open", door(True), sizes)
     save_still("desk-metal", desk_metal(), sizes)

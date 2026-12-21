@@ -14,7 +14,8 @@ import { SIZE, PEOPLE_PER_OUTFIT } from "./assets.js";
 // The scene, in art pixels (u). It is drawn at S px per u, 2 or 3.
 const WALL_H = 34;        // the wall, rows 0..33
 const ROOM_FLOOR = 50;    // rooms' floor rows 34..49, the corridor below
-const SCENE_H = 66;
+const TOP_BAND = 12;      // wall above the rooms' y 0, for lamps and pictures (y < 0)
+const SCENE_H = 66 + TOP_BAND;
 const DESK_TOP = 35;
 const SEAT_Y = 11;        // a person's top at a desk
 const SIT_Y = 16;         // on the sofa
@@ -34,6 +35,8 @@ const SPEED = 5 / 120;    // walking, u per ms
 const TRIP_MS = 3000;     // no trip takes longer: farther ones go faster,
 const RUN_FROM = 1.6;     // and from this many times walking speed, they run
 const PERSON = [26, 28];
+const PICTURES = ["picture-hills", "picture-sunset", "picture-shapes", "picture-cat"];
+const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
 
 // The waiting room's stations, added as more agents are idle, in an order picked
 // at random each time the office opens. Each has places (slots) for a few people:
@@ -290,7 +293,7 @@ export default class OfficeRooms extends View {
     this.S = needU * 3 <= W && SCENE_H * 3 <= H ? 3 : 2;
     const S = this.S;
     this.ox = 0;
-    this.oy = Math.max(0, H - SCENE_H * S);
+    this.oy = Math.max(0, H - SCENE_H * S) + TOP_BAND * S;
     const widthU = Math.max(needU, Math.ceil(W / S));
     const waitW = widthU - lay.waitX - lay.annexW;
     const annexX = lay.waitX + waitW;
@@ -349,6 +352,7 @@ export default class OfficeRooms extends View {
       look[a.address] = this.looks[a.address] = `c-${outfit}-${n}`;
     }
 
+    const lamps = []; // { x }: ceiling lamps, drawn with the light (see below)
     const back = [], chairs = [], seated = [], desks = [], couchBack = [], onCouch = [], couchFront = [], over = [], walkers = [], top = [];
 
     // The floor: wood in the rooms, tiles in the corridor, across the whole strip.
@@ -382,6 +386,12 @@ export default class OfficeRooms extends View {
       if (this.oy > 0) back.push(div().absolute().left((r.x + r.w) * S).top(0).w(DIVIDER * S).h(this.oy).bg("#d9c6a4"));
 
       const chairName = `chair-${MARK_KEYS.find((k) => MARK[k] === r.color) ?? "plain"}`;
+      // A lamp over the room and, in the wider ones, a picture on the wall.
+      lamps.push({ x: r.x + r.w / 2 });
+      if (r.agents.length >= 2) {
+        const pic = PICTURES[hashOf(r.space.id) % PICTURES.length];
+        back.push(this.img(pic, r.x + Math.round(r.w / 4) - 9, -TOP_BAND + 1));
+      }
       // (The other building's rooms are drawn with it, below.)
       r.agents.forEach((a) => {
         const d = deskOf[a.address];
@@ -390,6 +400,9 @@ export default class OfficeRooms extends View {
         desks.push(this.box(d.cx - 17, DESK_TOP - 1, SIZE.desk[0], SIZE.desk[1]).id(`desk-${a.address}`)
           .cursor_pointer().tooltip(`${a.space_name} · ${a.tab_name || `tab ${a.tab_index}`}`)
           .on_click(() => openTab(a)).child(image(this.pic("desk")).size_full()));
+        // Flowers on some desks.
+        const h = hashOf(a.address);
+        if (h % 3 === 0) desks.push(this.img(VASES[(h >>> 3) % VASES.length], d.cx + 9, DESK_TOP - 10));
         const here = this.spot[a.address] === "desk" && !this.trip[a.address];
         if (here) {
           desks.push(this.img(a.status === "working" ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
@@ -472,6 +485,8 @@ export default class OfficeRooms extends View {
       if (this.oy > 0) back.push(div().absolute().left((annexX - DIVIDER) * S).top(0).w(DIVIDER * S).h(this.oy).bg("#d9c6a4"));
     }
     wall(lay.waitX, waitW, "#e4efdc", "#d2e2c6", "#8a9a7a");
+    lamps.push({ x: lay.waitX + Math.min(waitW / 2, 60) });
+    back.push(this.img("picture-cat", lay.waitX + Math.min(waitW / 2, 60) + 18, -TOP_BAND + 1));
     over.push(plate(lay.waitX + 4, 40, "waiting room", "#8fb39a"));
     // The door to the free rooms (spaces without agents), with how many on a sign.
     // Clicked, it swings open onto a rack with a key for each; a key opens its space.
@@ -536,6 +551,12 @@ export default class OfficeRooms extends View {
           .frames(["…", "haha", "…", "no way!", "…", "same", "…", "did you see the diff?", "…", "lol"], 1400)));
     }
     back.push(this.img("plant", doorX - 14, 37));
+
+    // Ceiling lamps: a cord from the top of the block, then the shade.
+    for (const l of lamps) {
+      back.push(div().absolute().left(Math.round(l.x * S)).top(0).w(Math.max(1, S / 2)).h(this.oy - 3 * S).bg("#6a5a4a"));
+      back.push(this.img("pendant", l.x - 6, -4));
+    }
 
     // People.
     // rel: pos is inside a box of its own (the pod's window), not the scene.

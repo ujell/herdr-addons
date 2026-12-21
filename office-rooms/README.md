@@ -60,15 +60,15 @@ with your terminals:
   "id": "office-rooms",
   "type": "block",
   "content": { "mod": "office-rooms" },
-  "size": { "px": 200 },
-  "min": 140,
+  "size": { "px": 160 },
+  "min": 156,
   "max": 400
 }
 ```
 
-The scene is 66 art pixels tall and is drawn at 3 px per art pixel when it fits
-(about 200 px tall and wide enough for every room), else at 2 px. A taller block
-shows more wall above the rooms. When the rooms don't fit the width at 2 px,
+The scene is 78 art pixels tall and is drawn at 3 px per art pixel when it fits
+(about 234 px tall and wide enough for every room), else at 2 px (156 px). A
+taller block shows more wall above the rooms. When the rooms don't fit the width at 2 px,
 the strip is cut off on the right.
 
 Room colors come from the shared `space.colors` key that a spaces sidebar mod
