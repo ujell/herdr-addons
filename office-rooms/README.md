@@ -18,6 +18,8 @@ the space's color, with a desk per agent.
   with desktop computers. Its agents show up there only while they work or
   wait for you; idle or done, they've gone home. With nobody at work, the
   building's windows are dark.
+- With a location set, the office follows the sun: at dusk the windows show a
+  sunset, at night stars, the scene dims and the lamps come on.
 
 Hover a person for their space, title and status; click them or their desk to
 open their tab. Click a room's nameplate, or a key behind the door, to show
@@ -68,8 +70,8 @@ with your terminals:
 
 The scene is 78 art pixels tall and is drawn at 3 px per art pixel when it fits
 (about 234 px tall and wide enough for every room), else at 2 px (156 px). A
-taller block shows more wall above the rooms. When the rooms don't fit the width at 2 px,
-the strip is cut off on the right.
+taller block shows more wall above the rooms. When the rooms don't fit the
+width at 2 px, the strip is cut off on the right.
 
 Room colors come from the shared `space.colors` key that a spaces sidebar mod
 sets (as [Spaces with their agents](../spaces-agents/README.md) does); without
@@ -92,6 +94,16 @@ Outfits: `plain`, `claude`, `qwen4`, `qwen3.6`, `qwen3.8`, `deepseek-v4`,
 `deepseek-v4.1`, `gemma`, `scarf` (green hoodie and pink scarf, matched by no
 model), `llama`, `mistral`, `nemotron`, `nuextract`, `glm`.
 
+To follow the sun, give the block a `location` prop with your latitude and
+longitude in degrees (north and east positive). The sun's position is computed
+in the mod from the clock; nothing is looked up online. Without it the office
+stays in daylight. A `sky` prop of `"day"`, `"dusk"` or `"night"` fixes the
+light instead.
+
+```json
+"props": { "location": { "lat": 48.1, "lon": 11.6 } }
+```
+
 To see the scene with agents you don't have, give a block a `demo` prop with
 made-up spaces and agents. They are drawn like real ones, and clicking them
 does nothing:
@@ -102,6 +114,9 @@ does nothing:
   "agents": [{ "space": "d1", "status": "working" }, { "space": "d1", "status": "blocked" }]
 } }
 ```
+
+Add `"only": true` to the demo to leave out your real spaces and agents, and
+`"doorOpen": true` to start with the free rooms' door open.
 
 ## The pictures
 
@@ -125,7 +140,8 @@ herdr-app check office-rooms
 ```
 
 Then watch the strip: a room appears for each space with agents; leave an agent
-idle and it walks to the waiting room; give it work and it walks back. Tested
+idle and it walks to the waiting room; give it work and it walks back. Set
+`"sky": "night"` to see the lamps without waiting for the evening. Tested
 on macOS only, with agents on one other machine for the annex. The mod uses
 only Herdr's own API and its own files, with no paths or commands of its own,
 so nothing should differ on Windows or Linux, but it wasn't tried there.

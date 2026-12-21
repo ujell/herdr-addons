@@ -130,6 +130,43 @@ function spaceColor(s) {
   return MARK[key] ?? MARK[MARK_KEYS[hashOf(s.id) % MARK_KEYS.length]];
 }
 
+// The sun's height above the horizon, in degrees, at a place and time (a short
+// solar position formula, good to about a degree: plenty for dusk).
+function sunElevation(lat, lon, date) {
+  const rad = Math.PI / 180;
+  const d = date.getTime() / 86400000 - 10957.5; // days since 2000-01-01 12:00 UTC
+  const g = (357.529 + 0.98560028 * d) * rad;
+  const q = 280.459 + 0.98564736 * d;
+  const L = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * rad;
+  const e = (23.439 - 0.00000036 * d) * rad;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+  const dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const gmst = (((18.697374558 + 24.06570982441908 * d) % 24) + 24) % 24;
+  const ha = (gmst * 15 + lon) * rad - ra;
+  return Math.asin(Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(ha)) / rad;
+}
+
+// How dark it is, 0 (day) to 1 (night): from the "sky" prop when it names a time
+// of day, else from the sun at the "location" prop, else always day.
+function darkness() {
+  const p = props() ?? {};
+  const fixed = { day: 0, dusk: 0.5, night: 1 }[p.sky];
+  if (fixed !== undefined) return fixed;
+  const lat = Number(p.location?.lat), lon = Number(p.location?.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return 0;
+  // Full light with the sun 4 degrees up; dark once it's 6 below (civil dusk).
+  return Math.min(1, Math.max(0, (4 - sunElevation(lat, lon, new Date())) / 10));
+}
+
+// A color between a and b (#rrggbb), t from 0 to 1.
+function mix(a, b, t) {
+  const n = (c, i) => parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return `#${[0, 1, 2].map((i) => Math.round(n(a, i) + (n(b, i) - n(a, i)) * t).toString(16).padStart(2, "0")).join("")}`;
+}
+
+// The sky through the window: day, a sunset, then night.
+const skyAt = (dark) => (dark < 0.5 ? mix("#cfe8f4", "#f0a888", dark * 2) : mix("#f0a888", "#1e2747", dark * 2 - 1));
+
 export default class OfficeRooms extends View {
   init(_props, cx) {
     this.size = { width: 1200, height: 220 };
@@ -144,6 +181,12 @@ export default class OfficeRooms extends View {
     }
     this.order = order;
     this.doorOpen = props()?.demo?.doorOpen === true; // the demo can show the keys
+    // Follow the sun: look again every minute, and redraw when the light changed.
+    this.dark = darkness();
+    cx.timer.every(60000, (cx) => {
+      const dark = darkness();
+      if (Math.abs(dark - this.dark) > 0.01) { this.dark = dark; cx.notify(); }
+    });
   }
 
   // Pictures are 4x or 6x: one art pixel is S logical px, 2S physical on a 2x display.
@@ -303,6 +346,11 @@ export default class OfficeRooms extends View {
     }
     const allRooms = [...lay.placed, ...lay.buildings.flatMap((b) => b.rooms)];
     const textSize = S === 3 ? 12 : 10;
+    // Evening and night: darker, the sky in the windows changes and the lamps come on.
+    const dark = (this.dark = darkness());
+    const lit = dark >= 0.4;
+    const windowPic = dark >= 0.75 ? "window-night" : dark >= 0.3 ? "window-dusk" : "window";
+    const glows = [];
 
     // Desks and waiting room places, in u.
     const deskOf = {};
@@ -380,7 +428,7 @@ export default class OfficeRooms extends View {
       const name = r.space.name;
       over.push(plate(r.x + 4, r.w - 8, name, r.color, r.space.machine ? `${name} on ${r.space.machine}` : name,
         () => run("space.select", { id: r.space.id })));
-      if (r.w >= 70) back.push(this.img("window", r.x + r.w - 30, 6));
+      if (r.w >= 70) back.push(this.img(windowPic, r.x + r.w - 30, 6));
       // The wall to the next room, down to the corridor.
       back.push(this.box(r.x + r.w, 0, DIVIDER, ROOM_FLOOR).bg("#d9c6a4").border_1().border_color(OUTLINE));
       if (this.oy > 0) back.push(div().absolute().left((r.x + r.w) * S).top(0).w(DIVIDER * S).h(this.oy).bg("#d9c6a4"));
@@ -416,15 +464,16 @@ export default class OfficeRooms extends View {
     // a room per space with someone working, on concrete, at desktop computers.
     if (lay.buildings.length) {
       const sceneTop = -Math.ceil(this.oy / S); // the block's top edge, in u
-      back.push(div().absolute().left(annexX * S).top(0).w(lay.annexW * S).h(this.oy + (WALL_H + 4) * S).bg("#cfe8f4"));
-      back.push(this.box(annexX, WALL_H + 4, lay.annexW, ROOM_FLOOR - WALL_H - 4).bg("#8fc47a"));
+      back.push(div().absolute().left(annexX * S).top(0).w(lay.annexW * S).h(this.oy + (WALL_H + 4) * S).bg(skyAt(dark)));
+      back.push(this.box(annexX, WALL_H + 4, lay.annexW, ROOM_FLOOR - WALL_H - 4).bg(mix("#8fc47a", "#3d5a44", dark)));
       for (let x = annexX; x < annexX + lay.annexW; x += SIZE.sidewalk[0]) back.push(this.img("sidewalk", x, ROOM_FLOOR));
       for (let x = annexX; x < annexX + lay.annexW; x += SIZE.sidewalk[0]) back.push(this.img("sidewalk", x, ROOM_FLOOR + 16));
       back.push(this.box(annexX, ROOM_FLOOR - 1, lay.annexW, 1).bg("#9a9fa6"));
       // The street before each building: a tree and a lamp.
       for (const b of lay.buildings) {
         back.push(this.img("tree", b.x - STREET + 4, ROOM_FLOOR - SIZE.tree[1] + 1));
-        back.push(this.img("street-lamp", b.x - 10, ROOM_FLOOR - SIZE["street-lamp"][1] + 1));
+        back.push(this.img(lit ? "street-lamp-on" : "street-lamp", b.x - 10, ROOM_FLOOR - SIZE["street-lamp"][1] + 1));
+        if (lit) glows.push(this.img("glow-pool", b.x - 22, ROOM_FLOOR - 4));
       }
       for (const b of lay.buildings) {
         const bw = SIZE.brick[0], bh = SIZE.brick[1];
@@ -555,7 +604,8 @@ export default class OfficeRooms extends View {
     // Ceiling lamps: a cord from the top of the block, then the shade.
     for (const l of lamps) {
       back.push(div().absolute().left(Math.round(l.x * S)).top(0).w(Math.max(1, S / 2)).h(this.oy - 3 * S).bg("#6a5a4a"));
-      back.push(this.img("pendant", l.x - 6, -4));
+      back.push(this.img(lit ? "pendant-on" : "pendant", l.x - 6, -4));
+      if (lit) glows.push(this.img("glow-cone", l.x - 20, 2));
     }
 
     // People.
@@ -615,9 +665,13 @@ export default class OfficeRooms extends View {
     const warm = div().absolute().left(0).top(0).w(1).h(1).overflow_hidden().opacity(0.01)
       .children([...preload].filter((n) => SIZE[n]).map((n) => image(this.pic(n)).w(1).h(1)));
 
+    // The dark: a blue veil over the scene, under the lamplight and the labels.
+    const shade = dark > 0 ? [div().absolute().left(0).top(0).size_full()
+      .bg(`#141838${Math.round(dark * 0.3 * 255).toString(16).padStart(2, "0")}`)] : [];
+
     this.started = true;
     return div().id("office-rooms").size_full().relative().overflow_hidden().bg("#ece6da")
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
-      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...over, ...walkers, ...top]);
+      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...shade, ...glows, ...over, ...walkers, ...top]);
   }
 }

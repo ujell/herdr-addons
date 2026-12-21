@@ -80,13 +80,59 @@ def laptop(lit):
     return sprite(grid, {"g": "#c9ced8", "G": "#a7adba", "L": "#9fe6ff" if lit else "#b6bcc8"})
 
 
-def window():
+WINDOW_SKIES = {
+    "day": ("#bfe4f6", "#d8f0fa"),
+    "dusk": ("#e88a7a", "#f6c27a"),
+    "night": ("#1e2747", "#2c3864"),
+}
+
+
+def window(when="day"):
+    """A window with the sky of the time of day; at night, a moon and stars."""
+    top, low = WINDOW_SKIES[when]
     grid = ["b" * 20]
     for y in range(12):
         sky = "ssssssss" if y < 7 else "SSSSSSSS"
         grid.append("b" + sky + "bb" + sky + "b")
     grid += ["b" * 20, "p" * 20]
-    return sprite(grid, {"b": "#fffaf2", "s": "#bfe4f6", "S": "#d8f0fa", "p": "#e8d8bc"})
+    grid = [list(r) for r in grid]
+    if when == "night":
+        for x, y in ((3, 2), (7, 5), (13, 3), (17, 7), (4, 9)):
+            grid[y][x] = "*"
+        for x, y in ((14, 6), (15, 6), (14, 7), (15, 7), (16, 7), (15, 8)):
+            grid[y][x] = "m"
+    elif when == "dusk":
+        for x in range(12, 18):
+            grid[11][x] = "u" if 13 <= x <= 16 else grid[11][x]
+        for x in range(13, 17):
+            grid[12][x] = "u"
+    return sprite(["".join(r) for r in grid], {"b": "#fffaf2", "s": top, "S": low, "p": "#e8d8bc",
+                                               "*": "#fff6c8", "m": "#f4ecc8", "u": "#ffd36a"})
+
+
+def glow(w, h, shape):
+    """Lamp light as see-through bands, drawn over the dimmed scene: a cone under a
+    ceiling lamp ("cone") or a pool on the ground under a street lamp ("pool")."""
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    bands = (34, 22, 12)
+    for y in range(h):
+        for x in range(w):
+            if shape == "cone":
+                # Wider further down, brighter near the middle.
+                half = 3 + (w / 2 - 3) * y / (h - 1)
+                off = abs(x + 0.5 - w / 2) / half
+                if off > 1:
+                    continue
+                band = 0 if off < 0.4 else 1 if off < 0.75 else 2
+                fade = 1 - 0.5 * y / h
+            else:
+                off = ((x + 0.5 - w / 2) / (w / 2)) ** 2 + ((y + 0.5 - h / 2) / (h / 2)) ** 2
+                if off > 1:
+                    continue
+                band = 0 if off < 0.3 else 1 if off < 0.65 else 2
+                fade = 1
+            im.putpixel((x, y), (255, 226, 150, round(bands[band] * fade * 2.2)))
+    return im
 
 
 def plant():
@@ -441,6 +487,10 @@ def main():
     save_still("laptop-off", laptop(False), sizes)
     save_anim("laptop-on", [laptop(True), laptop(False)], 240, sizes)
     save_still("window", window(), sizes)
+    save_still("window-dusk", window("dusk"), sizes)
+    save_still("window-night", window("night"), sizes)
+    save_still("glow-cone", glow(40, 36, "cone"), sizes)
+    save_still("glow-pool", glow(30, 8, "pool"), sizes)
     save_still("plant", plant(), sizes)
     body, arms = couch()
     save_still("couch", body, sizes)
@@ -470,6 +520,7 @@ def main():
     save_still("sidewalk", sidewalk(), sizes)
     save_still("tree", tree(), sizes)
     save_still("street-lamp", street_lamp(False), sizes)
+    save_still("street-lamp-on", street_lamp(True), sizes)
 
     js = [
         "// Built by tools/build-assets.py: don't edit by hand.",
