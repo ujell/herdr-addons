@@ -138,6 +138,30 @@ ARMS = {
         "...cC.",
         "....cC",
     ], -4, -9),
+    # Hand close above the shoulder, and further out than "up": swing between the
+    # three to wave (the canvas leaves 5 px beside the left shoulder).
+    "up_near": ([
+        "ss..",
+        "ss..",
+        "cC..",
+        "cC..",
+        ".cC.",
+        ".cC.",
+        "..cC",
+        "..cC",
+        "..cC",
+    ], -2, -8),
+    "up_far": ([
+        "ss.....",
+        "ss.....",
+        "cC.....",
+        ".cC....",
+        ".cC....",
+        "..cC...",
+        "...cC..",
+        "....cC.",
+        ".....cC",
+    ], -5, -8),
     # The same, the hand a pixel lower: alternate with "up" to wave.
     "up2": ([
         "ss....",
@@ -220,8 +244,9 @@ ANIMATIONS = {
     ]),
     # Done: both hands up, waving in turn, with a little hop.
     "cheer": (180, [
-        {"arm_l": "up", "arm_r": "up2"}, {"arm_l": "up2", "arm_r": "up", "bob": 1},
-        {"arm_l": "up", "arm_r": "up2"}, {"arm_l": "up2", "arm_r": "up", "bob": 1},
+        # Both hands high, swinging left and right together.
+        {"arm_l": "up_far", "arm_r": "up_near"}, {"arm_l": "up", "arm_r": "up", "bob": 1},
+        {"arm_l": "up_near", "arm_r": "up_far"}, {"arm_l": "up", "arm_r": "up", "bob": 1},
     ]),
     # Chatting on the sofa: seated, talking, a tilt of the head, a hand to make a point.
     "chat": (200, [

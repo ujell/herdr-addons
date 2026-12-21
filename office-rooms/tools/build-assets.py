@@ -314,31 +314,51 @@ POD_WINDOW = (11, 5, 14, 10)  # x, y, w, h inside the pod
 
 
 def pod(front):
-    """A sleeping pod. Back: the shell with a dark inside behind the window.
-    Front: only the window's rim and a glint, drawn over whoever sleeps in it."""
+    """A nap nook: a wooden box bed with curtains half drawn, a pillow inside and a
+    moon over the opening. Back: the box with the pillow behind the opening.
+    Front: the blanket, pulled up to the sleeper's chin, and the curtains' edges."""
     wx, wy, ww, wh = POD_WINDOW
     g = []
     for y in range(POD_H):
         row = []
         for x in range(POD_W):
-            inside = 2 <= x < POD_W - 2 and (y >= 2 or 6 <= x < POD_W - 6) and y < POD_H - 3
-            corner = (y < 4 and (x < 4 - y or x >= POD_W - 4 + y))
-            win = wx <= x < wx + ww and wy <= y < wy + wh
-            rim = (wx - 1 <= x < wx + ww + 1 and wy - 1 <= y < wy + wh + 1) and not win
+            frame = x < 2 or x >= POD_W - 2 or y < 2 or POD_H - 4 <= y < POD_H - 2
+            leg = y >= POD_H - 2
+            opening = wx - 1 <= x < wx + ww + 1 and wy <= y < wy + wh + 2
+            blanket = wx - 1 <= x < wx + ww + 1 and wy + 7 <= y < POD_H - 4
+            curtain = not frame and not leg and not opening and not blanket
             if front:
-                c = "r" if rim else ("g" if win and (x, y) in ((wx + 2, wy + 1), (wx + 3, wy + 1), (wx + 2, wy + 2)) else ".")
-            elif not inside or corner:
-                c = "l" if (y >= POD_H - 3 and (x in (4, 5, POD_W - 6, POD_W - 5))) else "."
-            elif win:
-                c = "d"
-            elif rim:
-                c = "r"
+                if blanket:
+                    c = "B" if (x + y) % 4 == 0 else "b"
+                elif opening and x in (wx - 1, wx + ww) and y >= wy:
+                    c = "C"  # the curtains' edges, drawn in front of the head
+                else:
+                    c = "."
+            elif leg:
+                c = "W" if x in (2, 3, POD_W - 4, POD_W - 3) else "."
+            elif frame:
+                c = "w" if y in (0, POD_H - 4) or x in (0, POD_W - 1) else "W"
+            elif curtain:
+                # Gathered folds, a scalloped hem at the top.
+                c = "C" if x % 3 == 0 else "c"
+                if y == 2 and x % 3 == 1:
+                    c = "C"
+            elif blanket:
+                c = "b"
+            elif wy <= y < wy + 5:
+                c = "p"  # the pillow, behind the head
             else:
-                c = "S" if y > POD_H - 8 else "w"
+                c = "i"
             row.append(c)
-        g.append("".join(row))
-    return sprite(g, {"w": "#eef0f6", "S": "#cfd4de", "d": "#2c3050", "r": "#8a90a8", "g": "#ffffff",
-                      "l": "#5c6272"}, outline=not front)
+        g.append(row)
+    if not front:
+        # A little moon on the top board.
+        for x, y in ((17, 0), (18, 0), (16, 1), (17, 1)):
+            g[y][x] = "m"
+    return sprite(["".join(r) for r in g],
+                  {"W": "#b07a4a", "w": "#8f5f3a", "c": "#7fa8f0", "C": "#5a80d0", "p": "#fff3e0",
+                   "i": "#5a4050", "b": "#f08aa8", "B": "#d06c8c", "m": "#ffd36a"}, outline=not front)
+
 
 def door(opened):
     """The door to the free rooms (22x32), shut or swung open onto a dim hall."""
@@ -367,7 +387,7 @@ def door(opened):
 
 # ---------------------------------------------------------------- the other building
 # Spaces on other machines work in a building of their own across the street:
-# brick outside, concrete and metal inside, desktop computers instead of laptops.
+# a clad facade outside, concrete and metal inside, desktop computers instead of laptops.
 
 
 def desk_metal(width=32):
@@ -402,19 +422,6 @@ def floor_concrete():
     for x, y in ((7, 4), (20, 9), (13, 12), (26, 3)):
         g[y][x] = "d"
     return sprite(["".join(r) for r in g], {"t": "#c8ccd2", "s": "#b4b9c1", "d": "#bcc1c8"}, outline=False)
-
-
-def brick():
-    """A 16x8 tile of the other building's brick front (no outline)."""
-    g = []
-    for y in range(8):
-        if y in (3, 7):
-            g.append("m" * 16)
-        elif y < 3:
-            g.append("bbbbbbbmbbbbbbbm")
-        else:
-            g.append("bbbmbbbbbbbmbbbb")
-    return sprite(g, {"b": "#b0614a", "m": "#d9c3a8"}, outline=False)
 
 
 def sidewalk():
@@ -516,7 +523,6 @@ def main():
     save_still("monitor-off", monitor("off"), sizes)
     save_anim("monitor-on", [monitor("a"), monitor("b")], 400, sizes)
     save_still("floor-concrete", floor_concrete(), sizes)
-    save_still("brick", brick(), sizes)
     save_still("sidewalk", sidewalk(), sizes)
     save_still("tree", tree(), sizes)
     save_still("street-lamp", street_lamp(False), sizes)

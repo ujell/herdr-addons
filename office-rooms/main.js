@@ -26,8 +26,9 @@ const SLOT = 38;          // one desk
 const ROOM_PAD = 12;
 const DIVIDER = 3;
 const STREET = 34;        // outside, between this building and the other machines'
-const BRICK = 4;          // the other building's outer walls
-const HEADER = 2;         // its brick above the rooms (the sign is at street level)
+const BRICK = 4;          // the other building's facade around each machine's rooms
+const PILLAR = 3;         // between two machines' sections of it
+const HEADER = 2;         // its facade above the rooms (the sign is at street level)
 const CLOSED_W = 50;      // a building with nobody working in it
 const SEAT_W = 22;
 const DOOR_W = 22;
@@ -253,7 +254,8 @@ export default class OfficeRooms extends View {
     // Stations until there are places for everyone idle, then their slots.
     const waitX = x;
     const stations = [];
-    let sx = waitX + 8, places = 0;
+    // The door to the free rooms comes first, right after the last room.
+    let sx = waitX + 4 + DOOR_W + 8, places = 0;
     for (let k = 0; places < seats; k++) {
       const kind = this.order[k % this.order.length];
       const st = STATIONS[kind];
@@ -261,8 +263,8 @@ export default class OfficeRooms extends View {
       places += st.slots.length;
       sx += st.w + 8;
     }
-    // Room for the stations and the door to the free rooms.
-    const waitMin = sx - waitX + DOOR_W + 34;
+    // Room for the door, the stations and a plant.
+    const waitMin = sx - waitX + 20;
     const buildings = [];
     let ax = machines.length ? STREET : 0;
     for (const m of machines) {
@@ -275,9 +277,9 @@ export default class OfficeRooms extends View {
       }
       const w = inner.length ? ix - DIVIDER + BRICK - ax : CLOSED_W;
       buildings.push({ name: m.name, x: ax, w, rooms: inner });
-      ax += w + STREET;
+      ax += w + PILLAR;
     }
-    return { placed, waitX, waitMin, stations, buildings, annexW: machines.length ? ax : 0 };
+    return { placed, waitX, waitMin, stations, buildings, annexW: machines.length ? ax - PILLAR : 0 };
   }
 
   // Lowest free waiting room place for everyone headed there ("couch" below means
@@ -361,7 +363,7 @@ export default class OfficeRooms extends View {
     const slotOf = (i) => {
       const st = lay.stations.find((t) => i >= t.first && i < t.first + t.count) ?? lay.stations[0];
       const def = STATIONS[st.kind];
-      const y = st.kind === "pod" ? POD_TOP + POD_WINDOW[1] - 3 : def.y;
+      const y = st.kind === "pod" ? POD_TOP + POD_WINDOW[1] - 7 : def.y;
       return { st, x: st.x + def.slots[Math.min(i - st.first, def.slots.length - 1)], y };
     };
     const seatAt = (i) => { const o = slotOf(i); return { x: o.x, y: o.y }; };
@@ -460,34 +462,31 @@ export default class OfficeRooms extends View {
       });
     }
 
-    // Across the street: a building for each other machine. Brick outside; inside,
-    // a room per space with someone working, on concrete, at desktop computers.
+    // Across the street: one other building, a section for each other machine. A
+    // clad facade outside; inside, a room per space with someone working, on
+    // concrete, at desktop computers.
     if (lay.buildings.length) {
-      const sceneTop = -Math.ceil(this.oy / S); // the block's top edge, in u
-      back.push(div().absolute().left(annexX * S).top(0).w(lay.annexW * S).h(this.oy + (WALL_H + 4) * S).bg(skyAt(dark)));
-      back.push(this.box(annexX, WALL_H + 4, lay.annexW, ROOM_FLOOR - WALL_H - 4).bg(mix("#8fc47a", "#3d5a44", dark)));
+      const facadeX = annexX + STREET;
+      const facadeW = lay.annexW - STREET;
+      // Outside: sky, grass, a tree and a street lamp, then the sidewalk along it all.
+      back.push(div().absolute().left(annexX * S).top(0).w(STREET * S).h(this.oy + (WALL_H + 4) * S).bg(skyAt(dark)));
+      back.push(this.box(annexX, WALL_H + 4, STREET, ROOM_FLOOR - WALL_H - 4).bg(mix("#8fc47a", "#3d5a44", dark)));
       for (let x = annexX; x < annexX + lay.annexW; x += SIZE.sidewalk[0]) back.push(this.img("sidewalk", x, ROOM_FLOOR));
       for (let x = annexX; x < annexX + lay.annexW; x += SIZE.sidewalk[0]) back.push(this.img("sidewalk", x, ROOM_FLOOR + 16));
-      back.push(this.box(annexX, ROOM_FLOOR - 1, lay.annexW, 1).bg("#9a9fa6"));
-      // The street before each building: a tree and a lamp.
-      for (const b of lay.buildings) {
-        back.push(this.img("tree", b.x - STREET + 4, ROOM_FLOOR - SIZE.tree[1] + 1));
-        back.push(this.img(lit ? "street-lamp-on" : "street-lamp", b.x - 10, ROOM_FLOOR - SIZE["street-lamp"][1] + 1));
-        if (lit) glows.push(this.img("glow-pool", b.x - 22, ROOM_FLOOR - 4));
+      back.push(this.img("tree", annexX + 3, ROOM_FLOOR - SIZE.tree[1] + 1));
+      back.push(this.img(lit ? "street-lamp-on" : "street-lamp", annexX + STREET - 10, ROOM_FLOOR - SIZE["street-lamp"][1] + 1));
+      if (lit) glows.push(this.img("glow-pool", annexX + STREET - 22, ROOM_FLOOR - 4));
+      // The facade: grey-blue panels up to the top of the block, a darker pillar
+      // between machines, a plinth along the sidewalk.
+      back.push(div().absolute().left(facadeX * S).top(0).w(facadeW * S).h(this.oy + ROOM_FLOOR * S).bg("#bcc6d2")
+        .border_l_1().border_color(OUTLINE));
+      for (let y = ROOM_FLOOR - 6; y * S > -this.oy; y -= 6) {
+        back.push(div().absolute().left(facadeX * S).top(this.oy + y * S).w(facadeW * S).h(Math.max(1, S / 2)).bg("#a6b0be"));
       }
+      lay.buildings.slice(1).forEach((b) => back.push(div().absolute().left((b.x - PILLAR) * S).top(0)
+        .w(PILLAR * S).h(this.oy + ROOM_FLOOR * S).bg("#8d97a6")));
+      back.push(this.box(facadeX, ROOM_FLOOR - 2, facadeW, 2).bg("#7d8696"));
       for (const b of lay.buildings) {
-        const bw = SIZE.brick[0], bh = SIZE.brick[1];
-        const yTop = Math.floor(sceneTop / bh) * bh;
-        // The brick front, clipped to the building, then the rooms cut into it.
-        const brickTiles = [];
-        for (let y = yTop; y < ROOM_FLOOR; y += bh) {
-          for (let x = 0; x < b.w; x += bw) {
-            brickTiles.push(image(this.pic("brick")).absolute().left(x * S).top((y - yTop) * S).w(bw * S).h(bh * S));
-          }
-        }
-        back.push(div().absolute().left(b.x * S).top(this.oy + yTop * S).w(b.w * S).h((ROOM_FLOOR - yTop) * S)
-          .overflow_hidden().children(brickTiles));
-        back.push(this.box(b.x - 1, ROOM_FLOOR - 1, b.w + 2, 2).bg("#7d8696"));
         over.push(div().absolute().left((b.x + b.w / 2) * S - 60).w(120).top(this.oy + (ROOM_FLOOR + 3) * S).h(8 * S)
           .flex().items_center().justify_center().child(
             div().px(2 * S).h(8 * S).flex().items_center().bg("#2f3542").border_1().border_color(OUTLINE).rounded(S)
@@ -536,27 +535,30 @@ export default class OfficeRooms extends View {
     wall(lay.waitX, waitW, "#e4efdc", "#d2e2c6", "#8a9a7a");
     lamps.push({ x: lay.waitX + Math.min(waitW / 2, 60) });
     back.push(this.img("picture-cat", lay.waitX + Math.min(waitW / 2, 60) + 18, -TOP_BAND + 1));
-    over.push(plate(lay.waitX + 4, 40, "waiting room", "#8fb39a"));
-    // The door to the free rooms (spaces without agents), with how many on a sign.
-    // Clicked, it swings open onto a rack with a key for each; a key opens its space.
-    const doorX = lay.waitX + waitW - DOOR_W - 6;
+    // The door to the free rooms (spaces without agents), between the rooms and the
+    // waiting room, with how many on a sign. Clicked, it swings open onto a rack
+    // with a key for each; a key opens its space.
+    const doorX = lay.waitX + 4;
     const doorOpen = Boolean(this.doorOpen && free.length);
     const toggle = (_e, cx) => { this.doorOpen = !this.doorOpen; cx.notify(); };
     back.push(this.box(doorX, 47 - SIZE.door[1], SIZE.door[0], SIZE.door[1]).id("free-door")
       .cursor_pointer().tooltip(free.length ? free.map((f) => f.name).join(", ") : "No free rooms")
       .on_click(toggle).child(image(this.pic(doorOpen ? "door-open" : "door")).size_full()));
     const signText = free.length ? `${free.length} free room${free.length === 1 ? "" : "s"}` : "all rooms busy";
-    over.push(div().id("free-sign").absolute().left((doorX + SIZE.door[0]) * S - 160).w(160).top(this.oy + 3 * S).h(8 * S)
-      .flex().items_center().justify_end().cursor_pointer().on_click(toggle).child(
+    // The sign starts above the door; the waiting room's plate follows it.
+    const signPx = Math.ceil(signText.length * textSize * 0.62) + 4 * S + 2;
+    over.push(plate(doorX + Math.ceil((signPx + 4 * S) / S), 40, "waiting room", "#8fb39a"));
+    over.push(div().id("free-sign").absolute().left(doorX * S).w(160).top(this.oy + 3 * S).h(8 * S)
+      .flex().items_center().justify_start().cursor_pointer().on_click(toggle).child(
         div().px(2 * S).h(8 * S).flex().items_center().bg("#2f6a4a").border_1().border_color(OUTLINE).rounded(S)
           .text_size(textSize).font_semibold().text_color("#ffffff").whitespace_nowrap().child(signText)));
     if (doorOpen) {
       // The key rack: in screen px so the names stay readable; it grows up the wall.
       const rackW = 220;
-      const rackRight = (doorX + SIZE.door[0]) * S - 166; // left of the sign
+      const rackLeft = doorX * S + signPx + 6; // right of the sign
       const rackBottom = this.oy + (WALL_H - 2) * S;
       const rackH = Math.min(rackBottom - 4, 34 + Math.ceil(free.length / 2) * 22);
-      top.push(div().absolute().left(Math.max(4, rackRight - rackW)).top(rackBottom - rackH).w(rackW).h(rackH)
+      top.push(div().absolute().left(rackLeft).top(rackBottom - rackH).w(rackW).h(rackH)
         .bg("#7a5a3c").border_1().border_color(OUTLINE).rounded(S).p(6).flex().flex_col().gap(4).overflow_hidden()
         .children([
           div().text_size(10).font_semibold().text_color("#f6e7c8").child("KEYS TO THE FREE ROOMS"),
@@ -599,7 +601,7 @@ export default class OfficeRooms extends View {
           .text_size(Math.max(9, textSize - 2)).text_color("#4a3a30").whitespace_nowrap()
           .frames(["…", "haha", "…", "no way!", "…", "same", "…", "did you see the diff?", "…", "lol"], 1400)));
     }
-    back.push(this.img("plant", doorX - 14, 37));
+    back.push(this.img("plant", lay.waitX + waitW - 16, 37));
 
     // Ceiling lamps: a cord from the top of the block, then the shade.
     for (const l of lamps) {
