@@ -52,6 +52,12 @@ const MODEL_OUTFITS = [
   [/glm/i, "glm"],
 ];
 
+// Show the agent's tab and focus its terminal there.
+function openTab(a) {
+  if (a.tab) run("tab.select", { id: a.tab });
+  run("pane.focus", { pane: a.pane });
+}
+
 function hashOf(text) {
   let n = 2166136261;
   for (const ch of text) n = Math.imul(n ^ ch.charCodeAt(0), 16777619) >>> 0;
@@ -263,7 +269,7 @@ export default class OfficeRooms extends View {
       back.push(this.box(xu, WALL_H - 8, wu, 6).bg(wainC));
       back.push(this.box(xu, WALL_H - 2, wu, 2).bg(boardC));
     };
-    const plate = (xu, maxU, text, color, tip, onClick) => div().absolute().left(this.ox + xu * S).top(this.oy + 3 * S)
+    const plate = (xu, maxU, text, color, tip, onClick) => div().id(`plate-${xu}`).absolute().left(this.ox + xu * S).top(this.oy + 3 * S)
       .h(8 * S).max_w(maxU * S).flex().items_center().overflow_hidden().bg("#fff8ec").border_1().border_color(OUTLINE)
       .when(Boolean(tip), (el) => el.tooltip(tip))
       .when(Boolean(onClick), (el) => el.cursor_pointer().on_click(onClick))
@@ -288,7 +294,10 @@ export default class OfficeRooms extends View {
       r.agents.forEach((a) => {
         const d = deskOf[a.address];
         chairs.push(this.img(chairName, d.cx - 9, 21));
-        desks.push(this.img("desk", d.cx - 17, DESK_TOP - 1).cursor_pointer().on_click(() => run("pane.focus", { pane: a.pane })));
+        // Clicking the desk opens the agent's tab (Herdr only clicks elements with an id).
+        desks.push(this.box(d.cx - 17, DESK_TOP - 1, SIZE.desk[0], SIZE.desk[1]).id(`desk-${a.address}`)
+          .cursor_pointer().tooltip(`${a.space_name} · ${a.tab_name || `tab ${a.tab_index}`}`)
+          .on_click(() => openTab(a)).child(image(this.pic("desk")).size_full()));
         const here = this.spot[a.address] === "desk" && !this.trip[a.address];
         if (here) {
           desks.push(this.img(a.status === "working" ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
@@ -317,7 +326,7 @@ export default class OfficeRooms extends View {
       .flex().flex_col().px(8).py(4).overflow_hidden()
       .children([
         div().text_size(10).font_semibold().text_color("#7a7e8a").child("FREE SPACES"),
-        ...shown.map((s) => div().text_size(11).text_color("#2c4688").whitespace_nowrap().truncate()
+        ...shown.map((s) => div().id(`free-${s.id}`).text_size(11).text_color("#2c4688").whitespace_nowrap().truncate()
           .cursor_pointer().on_click(() => run("space.select", { id: s.id }))
           .tooltip(s.machine ? `${s.name} on ${s.machine}` : s.name).child(`– ${s.name}`)),
         ...(free.length > shown.length ? [div().text_size(10).text_color("#7a7e8a").child(`+${free.length - shown.length} more`)] : []),
@@ -335,7 +344,7 @@ export default class OfficeRooms extends View {
       return div().id(`p-${a.address}`).absolute().left(this.ox + pos.x * S).top(this.oy + pos.y * S).w(w * S).h(h * S)
         .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
         .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${a.status}`)
-        .on_click(() => run("pane.focus", { pane: a.pane }))
+        .on_click(() => openTab(a))
         .child(image(this.pic(name)).size_full());
     };
     const preload = new Set(["laptop-on", "laptop-off", "bubble-alert", "bubble-done", "zzz"]);
