@@ -351,7 +351,7 @@ export default class OfficeRooms extends View {
     for (const a of list) {
       const who = look[a.address];
       if (!who || !deskOf[a.address]) continue;
-      for (const anim of ["idle", "wave", "walk", "run", "sleep"]) preload.add(`${who}-${anim}`);
+      for (const anim of ["idle", "wave", "cheer", "walk", "run", "sleep"]) preload.add(`${who}-${anim}`);
       const trip = this.trip[a.address];
       if (trip) {
         walkers.push(person(a, `${who}-${trip.run ? "run" : "walk"}`, trip.target, trip.dur));
@@ -365,7 +365,7 @@ export default class OfficeRooms extends View {
             .text_size(Math.max(9, textSize - 2)).text_color("#ffffff").whitespace_nowrap().truncate()
             .tooltip(room.space.name).child(room.space.name)));
       } else {
-        seated.push(person(a, `${who}-${a.status === "blocked" ? "wave" : "idle"}`, deskAt(a.address), 1));
+        seated.push(person(a, `${who}-${a.status === "blocked" ? "wave" : a.status === "done" ? "cheer" : "idle"}`, deskAt(a.address), 1));
       }
     }
 

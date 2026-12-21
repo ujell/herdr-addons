@@ -177,6 +177,11 @@ ANIMATIONS = {
         {"legs": "run2", "arm_l": "pump"},
         {"legs": "walk2", "arm_l": "pump", "bob": 1},
     ]),
+    # Done: both hands up, waving in turn, with a little hop.
+    "cheer": (180, [
+        {"arm_l": "up", "arm_r": "up2"}, {"arm_l": "up2", "arm_r": "up", "bob": 1},
+        {"arm_l": "up", "arm_r": "up2"}, {"arm_l": "up2", "arm_r": "up", "bob": 1},
+    ]),
     # Dozing on the couch: seated, eyes shut, a slow breath.
     "sleep": (160, [{"legs": "sit", "face": "blink", "bob": b} for b in (0, 0, 0, 0, 1, 1, 1, 1)]),
     # Waving with the viewer's-right hand.

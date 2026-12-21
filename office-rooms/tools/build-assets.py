@@ -23,7 +23,7 @@ MARK = {"ansi1": "#d9649a", "ansi2": "#3fae6a", "ansi3": "#e3814f", "ansi4": "#5
         "ansi5": "#8b7cf6", "ansi6": "#22a99a", "plain": "#9aa0aa"}
 PEOPLE_PER_OUTFIT = 6
 # Animations the mod uses, with their frame time in ms (from characters.ANIMATIONS).
-PEOPLE_ANIMS = ("idle", "wave", "walk", "run", "sleep")
+PEOPLE_ANIMS = ("idle", "wave", "cheer", "walk", "run", "sleep")
 
 
 def rgba(h):
