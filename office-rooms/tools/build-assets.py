@@ -145,6 +145,28 @@ COUCH_SEATS = 3
 SEAT_W = 22
 
 
+def floor_deco(kind):
+    """Things standing on the floor: a tall plant, a cactus, a pot of flowers, a
+    floor lamp (lit at night)."""
+    if kind == "tall":
+        g = ["....g..g....", "..gGgggGgg..", ".ggggGgggGg.", "gGgggggGgggg", ".ggGgggggGg.", "gggggGgggggg",
+             ".gGggggGggg.", "..ggggGggg..", "....gggg....", ".....tt.....", ".....tt.....", ".....tt.....",
+             "...pppppp...", "...pPPPPp...", "...pppppp...", "....pppp...."]
+        return sprite(g, {"g": "#5fb86a", "G": "#3f8a4a", "t": "#7a5a3c", "p": "#e8e2d6", "P": "#cfc6b4"})
+    if kind == "cactus":
+        g = ["...cc...", "...cC...", "c..cc...", "cc.cC..c", ".cccc.cc", "...cccc.", "...cC...",
+             "..pppp..", ".pPPPPp.", ".pppppp."]
+        return sprite(g, {"c": "#6cbf6a", "C": "#4f9a50", "p": "#e08a68", "P": "#c46e50"})
+    if kind == "flowers":
+        g = [".y..r..y", "yYyrRryY", ".y.grg.y", "..g.g.g.", "...ggg..", ".pppppp.", ".pPPPPp.", "..pppp.."]
+        return sprite(g, {"y": "#ffd36a", "Y": "#e0a838", "r": "#f08aa8", "R": "#d06c8c", "g": "#5fb86a",
+                          "p": "#7fa8f0", "P": "#5a80d0"})
+    # a floor lamp
+    g = [".ssss.", "ssssss", "ssssss", "..bb..", "..kk..", "..kk..", "..kk..", "..kk..", "..kk..", "..kk..",
+         "..kk..", "..kk..", "..kk..", "..kk..", "..kk..", "..kk..", "..kk..", ".kkkk."]
+    return sprite(g, {"s": "#f6e7c8", "b": "#fff3b0", "k": "#5a5048"})
+
+
 def couch():
     """The couch without its armrests (behind the sitters) and the armrests (over them)."""
     w = COUCH_SEATS * SEAT_W + 10
@@ -645,6 +667,8 @@ def main():
     save_still("window-night", window("night"), sizes)
     save_still("glow-cone", glow(40, 36, "cone"), sizes)
     save_still("plant", plant(), sizes)
+    for kind in ("tall", "cactus", "flowers", "lamp"):
+        save_still(f"pot-{kind}" if kind != "lamp" else "floor-lamp", floor_deco(kind), sizes)
     body, arms = couch()
     save_still("couch", body, sizes)
     save_still("couch-arms", arms, sizes)

@@ -37,6 +37,7 @@ const PERSON = [26, 28];
 const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flower", "wave", "heart", "stripes"]
   .map((k) => `picture-${k}`);
 const DECOS = ["clock", "shelf", "calendar", "cork", "hanging", "rocket"].map((k) => `deco-${k}`);
+const POTS = ["pot-tall", "pot-cactus", "pot-flowers", "floor-lamp", "plant"];
 const MONO = "Geist Mono";   // Herdr's own monospace font, for the boards
 const BREAK_MS = 12000;      // how often someone on a break may get up for something else
 const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
@@ -518,19 +519,20 @@ export default class OfficeRooms extends View {
 
     // Windows between the desks (one in a single-desk room), a lamp and a picture
     // above. Every room gets the next picture, so neighbors differ.
-    let picN = this.picFrom;
+    let picN = this.picFrom, decoN = this.picFrom; // the next picture and decoration, so neighbors differ
     const decorate = (r) => {
       const n = r.agents.length;
-      // A window every three desks, between two of them (one desk: behind it).
-      const spots = n > 1 ? Array.from({ length: n - 1 }, (_, i) => i + 1).filter((i) => (i - 1) % 3 === 0)
-        .map((i) => r.x + 6 + i * SLOT - 11) : [r.x + r.w - 26];
+      // A window every three desks, between two of them; a one-desk room is
+      // crowded enough with its picture and lamp.
+      const spots = Array.from({ length: Math.max(0, n - 1) }, (_, i) => i + 1).filter((i) => (i - 1) % 3 === 0)
+        .map((i) => r.x + 6 + i * SLOT - 11);
       for (const x of spots) back.push(this.img(windowPic, x, 6));
       const narrow = r.w < 70;
       lamps.push({ x: r.x + r.w / 2 + (narrow ? 5 : 0) });
       back.push(this.img(PICTURES[picN++ % PICTURES.length], narrow ? r.x + 2 : r.x + Math.round(r.w / 4) - 9, -TOP_BAND + 1));
       // In the wider rooms, something else on the wall too, picked by the room.
       if (!narrow) {
-        const deco = DECOS[(hashOf(r.space.id) + this.picFrom) % DECOS.length];
+        const deco = DECOS[decoN++ % DECOS.length];
         back.push(this.img(deco, r.x + Math.round(r.w * 3 / 4) - Math.round(SIZE[deco][0] / 2), -TOP_BAND + 1));
       }
     };
@@ -587,6 +589,14 @@ export default class OfficeRooms extends View {
     // swings open onto a rack with a key for each; a key opens its space.
     const door = (key, hallU, freeList, sign, signTip) => {
       const doorX = hallU + (LOBBY_W - DOOR_W) / 2;
+      // Something on the floor either side of the door, picked by the hall.
+      const h = hashOf(key) + this.picFrom;
+      for (const [k, side] of [[0, -1], [1, 1]]) {
+        const pot = POTS[(h + k * 3) % POTS.length];
+        const [pw, ph] = SIZE[pot];
+        const px = side < 0 ? hallU + (doorX - hallU - pw) / 2 : doorX + DOOR_W + (hallU + LOBBY_W - doorX - DOOR_W - pw) / 2;
+        back.push(this.img(pot, Math.round(px), 48 - ph));
+      }
       const open = this.doorOpen === key && freeList.length > 0;
       const toggle = (_e, cx) => { this.doorOpen = this.doorOpen === key ? null : key; cx.notify(); };
       back.push(this.box(doorX, 47 - SIZE.door[1], SIZE.door[0], SIZE.door[1]).id(`door-${key}`)
@@ -687,7 +697,7 @@ export default class OfficeRooms extends View {
       if (k > 0) back.push(this.img(windowPic, x, 6));
       const above = x + 80;
       if (Math.abs(above - lampX) > 40 && above + 24 < lay.waitX + waitW - 80) {
-        const name = k % 2 ? PICTURES[picN++ % PICTURES.length] : DECOS[(k + this.picFrom) % DECOS.length];
+        const name = k % 2 ? PICTURES[picN++ % PICTURES.length] : DECOS[decoN++ % DECOS.length];
         back.push(this.img(name, above, -TOP_BAND + 1));
       }
     }
@@ -722,7 +732,13 @@ export default class OfficeRooms extends View {
           .text_size(Math.max(9, textSize - 2)).text_color("#4a3a30").whitespace_nowrap()
           .frames(["…", "haha", "…", "no way!", "…", "same", "…", "did you see the diff?", "…", "lol"], 1400)));
     }
-    back.push(this.img("plant", lay.waitX + waitW - 16, 37));
+    // At the far end, a pot or two, and a lamp to read by.
+    const plants = POTS.filter((p) => p !== "floor-lamp");
+    const endPot = plants[(this.picFrom + 1) % plants.length];
+    back.push(this.img(endPot, lay.waitX + waitW - 6 - SIZE[endPot][0], 48 - SIZE[endPot][1]));
+    if (waitW - (lay.stations.at(-1).x + STATIONS[lay.stations.at(-1).kind].w - lay.waitX) > 40) {
+      back.push(this.img("floor-lamp", lay.waitX + waitW - 30, 48 - SIZE["floor-lamp"][1]));
+    }
 
     // Ceiling lamps: a cord from the top of the block, then the shade.
     for (const l of lamps) {
