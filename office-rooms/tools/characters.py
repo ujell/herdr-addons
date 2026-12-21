@@ -26,6 +26,8 @@ BASE_COLORS = {
     "b": "#5b3a2c",
     # A coffee cup and its coffee; a cookie.
     "k": "#f4f6fa", "K": "#6b4226", "o": "#d99a48", "O": "#5b3a2c",
+    # A game controller and its buttons.
+    "q": "#3a3f4a", "Q": "#e0504a", "u": "#7fe0ff",
 }
 
 # ---------------------------------------------------------------- body parts
@@ -125,6 +127,22 @@ ARMS = {
         ".cC.....",
         "cC......",
     ], 0, -6),
+    # Holding one half of a game controller at the lap: the two arms meet in the
+    # middle. pad2: a thumb on a button.
+    "pad": ([
+        ".c......",
+        "cC......",
+        "cC......",
+        "ssqqqqqq",
+        "..qqQqqq",
+    ], 0, 0),
+    "pad2": ([
+        ".c......",
+        "cC......",
+        "cC......",
+        "ssqqqqqq",
+        "..qquqqq",
+    ], 0, 0),
     # Raised out and up beside the head, hand at eye height (a wave, a question, a cheer).
     "up": ([
         "ss....",
@@ -258,6 +276,12 @@ ANIMATIONS = {
     "sip": (220, [
         {"arm_l": "cup"}, {"arm_l": "cup", "bob": 1}, {"arm_l": "cup"}, {"arm_l": "cup", "face": "blink"},
         {"arm_l": "cup_up", "face": "sip"}, {"arm_l": "cup_up", "face": "sip"}, {"arm_l": "cup"}, {"arm_l": "cup", "bob": 1},
+    ]),
+    # Playing a game, seated: thumbs busy, leaning in now and then.
+    "play": (180, [
+        {"legs": "sit", "arm_l": "pad", "arm_r": "pad"}, {"legs": "sit", "arm_l": "pad2", "arm_r": "pad"},
+        {"legs": "sit", "arm_l": "pad", "arm_r": "pad2", "bob": 1}, {"legs": "sit", "arm_l": "pad2", "arm_r": "pad2"},
+        {"legs": "sit", "arm_l": "pad", "arm_r": "pad", "face": "talk"}, {"legs": "sit", "arm_l": "pad2", "arm_r": "pad", "bob": 1},
     ]),
     # A snack: a bite, chewing.
     "munch": (200, [

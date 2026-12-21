@@ -45,12 +45,13 @@ const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
 // The waiting room's stations, added as more agents are idle, in an order picked
 // at random each time the office opens. Each has places (slots) for a few people:
 // x from the station's left, in u. What they do there: chat (or doze alone) on
-// the sofa, drink coffee, eat a snack, sleep in the pod.
+// the sofa, drink coffee, eat a snack, sleep in the pod, play games on beanbags.
 const STATIONS = {
   sofa: { w: 80, slots: [3, 3 + SEAT_W, 3 + 2 * SEAT_W], y: SIT_Y },
   coffee: { w: 72, slots: [-1, 47], y: STAND_Y },
   snack: { w: 72, slots: [-1, 47], y: STAND_Y },
   pod: { w: 42, slots: [9], y: 0 },
+  games: { w: 84, slots: [0, 58], y: 19 },
 };
 // Each other machine's office has a look of its own: floor, desks, screens and
 // walls (from the room's color c). Machines get different ones while there are enough.
@@ -212,7 +213,9 @@ export default class OfficeRooms extends View {
       const j = Math.floor(Math.random() * (i + 1));
       [order[i], order[j]] = [order[j], order[i]];
     }
-    this.order = order;
+    // The demo can fix the order, to look at one station.
+    const fixed = props()?.demo?.order;
+    this.order = Array.isArray(fixed) && fixed.every((k) => STATIONS[k]) && fixed.length ? fixed : order;
     this.picFrom = Math.floor(Math.random() * PICTURES.length); // which picture hangs where
     // On a break, now and then someone gets up and goes to a free place at
     // another station: from the sofa to the coffee machine, and so on.
@@ -228,7 +231,7 @@ export default class OfficeRooms extends View {
 
   // Pictures are 4x or 6x: one art pixel is S logical px, 2S physical on a 2x display.
   pic(name) {
-    const live = name.startsWith("c-") || name === "laptop-on" || name === "monitor-on";
+    const live = name.startsWith("c-") || name === "laptop-on" || name === "monitor-on" || name === "tv-on";
     return `mods/office-rooms/assets/${name}@${this.S * 2}x.${live ? "webp" : "png"}`;
   }
 
@@ -715,6 +718,13 @@ export default class OfficeRooms extends View {
       } else if (st.kind === "pod") {
         couchBack.push(this.img("pod", st.x + 3, POD_TOP));
         couchFront.push(this.img("pod-glass", st.x + 3, POD_TOP));
+      } else if (st.kind === "games") {
+        // The TV is on while someone plays.
+        const playing = Object.entries(this.seat).some(([addr, i]) => this.spot[addr] === "couch" && !this.trip[addr]
+          && i >= st.first && i < st.first + st.count);
+        back.push(this.img(playing ? "tv-on" : "tv-off", st.x + 25, 47 - SIZE["tv-on"][1]));
+        couchBack.push(this.img("beanbag-a", st.x + 1, 47 - SIZE["beanbag-a"][1] + 1));
+        couchBack.push(this.img("beanbag-b", st.x + 59, 47 - SIZE["beanbag-b"][1] + 1));
       }
     }
     // Who's on the sofa: together they chat, alone they doze.
@@ -767,10 +777,10 @@ export default class OfficeRooms extends View {
       // Only the poses they can switch to next (each loaded picture costs memory):
       // at a desk, any desk pose and the way out; on the couch, the way back.
       const remote = deskOf[a.address].room.remote;
-      const headed = this.trip[a.address]?.to === "couch" ? ["chat", "sleep", "sip", "munch"] : [];
+      const headed = this.trip[a.address]?.to === "couch" ? ["chat", "sleep", "sip", "munch", "play"] : [];
       // On a break they may go to another station any time: all its poses too.
       const next = remote ? ["idle", "wave"] : this.spot[a.address] === "couch" && !this.trip[a.address]
-        ? ["walk", "run", "idle", "chat", "sleep", "sip", "munch"]
+        ? ["walk", "run", "idle", "chat", "sleep", "sip", "munch", "play"]
         : ["idle", "wave", "cheer", "walk", "run", ...headed];
       for (const anim of next) preload.add(`${who}-${anim}`);
       const trip = this.trip[a.address];
@@ -780,7 +790,7 @@ export default class OfficeRooms extends View {
         const slot = slotOf(this.seat[a.address] ?? 0);
         const at = { x: slot.x, y: slot.y };
         const kind = slot.st.kind;
-        const doing = kind === "coffee" ? "sip" : kind === "snack" ? "munch"
+        const doing = kind === "coffee" ? "sip" : kind === "snack" ? "munch" : kind === "games" ? "play"
           : kind === "sofa" && onSofa[slot.st.x] > 1 ? "chat" : "sleep";
         if (kind === "pod") {
           // In the pod only the face shows, through its window.

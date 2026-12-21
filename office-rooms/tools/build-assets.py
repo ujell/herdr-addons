@@ -23,7 +23,7 @@ MARK = {"ansi1": "#d9649a", "ansi2": "#3fae6a", "ansi3": "#e3814f", "ansi4": "#5
         "ansi5": "#8b7cf6", "ansi6": "#22a99a", "plain": "#9aa0aa"}
 PEOPLE_PER_OUTFIT = 6
 # Animations the mod uses, with their frame time in ms (from characters.ANIMATIONS).
-PEOPLE_ANIMS = ("idle", "wave", "cheer", "walk", "run", "sleep", "chat", "sip", "munch")
+PEOPLE_ANIMS = ("idle", "wave", "cheer", "walk", "run", "sleep", "chat", "sip", "munch", "play")
 
 
 def rgba(h):
@@ -165,6 +165,46 @@ def floor_deco(kind):
     g = [".ssss.", "ssssss", "ssssss", "..bb..", "..kk..", "..kk..", "..kk..", "..kk..", "..kk..", "..kk..",
          "..kk..", "..kk..", "..kk..", "..kk..", "..kk..", "..kk..", "..kk..", ".kkkk."]
     return sprite(g, {"s": "#f6e7c8", "b": "#fff3b0", "k": "#5a5048"})
+
+
+def tv(frame):
+    """A TV on a low cabinet with a game console (34x24). frame: "off", or "a"/"b"/"c"
+    for a little platformer running on the screen."""
+    w = 34
+    g = [["b"] * w for _ in range(15)]
+    for y in range(1, 14):
+        for x in range(1, w - 1):
+            g[y][x] = "o" if frame == "off" else "s"
+    if frame != "off":
+        k = "abc".index(frame)
+        for y in range(10, 14):  # ground
+            for x in range(1, w - 1):
+                g[y][x] = "G" if y == 10 else "D"
+        for x in range(3 + k * 4, 6 + k * 4):  # a block to jump on
+            for y in range(7, 10):
+                g[y][x] = "y"
+        hx, hy = 12 + k * 3, (6, 4, 6)[k]  # the hero, mid-jump in the middle frame
+        for y in range(hy, hy + 3):
+            for x in range(hx, hx + 2):
+                g[y][x] = "r"
+        for x, y in ((25 - k * 2, 3), (28 - k, 5)):  # coins
+            g[y][x] = "y"
+        for x in range(20 - k * 3, 24 - k * 3):  # a cloud drifting left
+            g[2][x] = "w"
+    rows = ["".join(r) for r in g]
+    rows += ["..............bb................"[:w].ljust(w, ".")]
+    rows += ["." + "c" * (w - 2) + "."] + ["." + "C" * 4 + "kkkkkkkk" + "C" * (w - 14) + "."]
+    rows += ["." + "c" * (w - 2) + "."] * 4 + ["." + "C" * (w - 2) + "."]
+    return sprite(rows, {"b": "#2b2d36", "o": "#3a3f4a", "s": "#7fc8f4", "G": "#5fb86a", "D": "#a8744a",
+                         "y": "#ffd36a", "r": "#e0504a", "w": "#ffffff", "c": "#a8744a", "C": "#8f5f3a",
+                         "k": "#2b2d36"})
+
+
+def beanbag(color, shade):
+    """A beanbag to sit on, low and slouchy (22x9)."""
+    g = ["....bbbbbbbbbbbbbb....", "..bbbbbbbbbbbbbbbbbb..", ".bbbbBBbbbbbbbbBBbbbb.", "bbbbbbbbbbbbbbbbbbbbbb",
+         "bbbbbbbbbbbbbbbbbbbbbb", "BbbbbbbbbbbbbbbbbbbbbB", ".BBBBBBBBBBBBBBBBBBBB."]
+    return sprite(g, {"b": color, "B": shade})
 
 
 def couch():
@@ -678,6 +718,10 @@ def main():
     save_still("floor-wood", floor_wood(), sizes)
     save_still("floor-corridor", floor_corridor(), sizes)
     save_still("coffee-machine", coffee_machine(), sizes)
+    save_still("tv-off", tv("off"), sizes)
+    save_anim("tv-on", [tv("a"), tv("b"), tv("c"), tv("b")], 260, sizes)
+    save_still("beanbag-a", beanbag("#e86a6a", "#c44e4e"), sizes)
+    save_still("beanbag-b", beanbag("#6a8ae8", "#4e6ac4"), sizes)
     save_still("vending-machine", vending_machine(), sizes)
     save_still("pod", pod(False), sizes)
     save_still("pod-glass", pod(True), sizes)

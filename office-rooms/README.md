@@ -8,8 +8,8 @@ the space's color, with a desk per agent.
 - Done agents show a green check and wave both hands.
 - Idle agents get up and walk along the corridor at the front to the waiting
   room, with a tag in their space's color. It grows with them: a sofa (where
-  they chat, or doze when alone), a coffee machine, a snack machine and a nap
-  nook with curtains turn up as needed, in a different order each time the office
+  they chat, or doze when alone), a coffee machine, a snack machine, a nap
+  nook with curtains and a game console with two beanbags turn up as needed, in a different order each time the office
   opens, with one place to spare: now and then someone gets up and goes to a
   free place at another station. When they have work again, they walk back. No trip takes more than 3
   seconds: from far rooms they run.
@@ -122,7 +122,9 @@ nothing:
 ```
 
 Add `"only": true` to the demo to leave out your real spaces and agents, and
-`"doorOpen": true` to start with the free rooms' door open.
+`"doorOpen": true` to start with the free rooms' door open, and `"order"` (for
+example `["games", "sofa"]`) to fix the order the waiting room's stations
+appear in.
 
 ## The pictures
 
