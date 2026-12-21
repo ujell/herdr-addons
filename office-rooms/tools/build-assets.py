@@ -184,7 +184,18 @@ def bubble(kind):
 
 
 def zzz():
-    return sprite(["zzz", ".z.", "zzz"], {"z": "#8a7ad0"})
+    """Three Zs, growing as they rise: white with thick strokes and an outline, so they
+    read on any wall and apart from the nook's blue curtains."""
+    big = ["zzzzzzz", "zzzzzzz", "....zz.", "...zz..", "..zz...", "zzzzzzz", "zzzzzzz"]
+    mid = ["zzzzz", "...zz", "..zz.", ".zz..", "zzzzz"]
+    small = ["zzzz", "..z.", ".z..", "zzzz"]
+    g = [["."] * 18 for _ in range(14)]
+    for rows, ox, oy in ((big, 11, 0), (mid, 5, 5), (small, 0, 10)):
+        for y, row in enumerate(rows):
+            for x, ch in enumerate(row):
+                if ch != ".":
+                    g[oy + y][ox + x] = ch
+    return sprite(["".join(r) for r in g], {"z": "#ffffff"})
 
 
 def floor_wood():
@@ -390,13 +401,6 @@ def door(opened):
 # a clad facade outside, concrete and metal inside, desktop computers instead of laptops.
 
 
-def desk_metal(width=32):
-    grid = ["h" * width] + ["t" * width] * 3 + ["T" * width] + ["f" * width] * 4 + ["F" * width]
-    for _ in range(4):
-        grid.append(".f" + "." * (width - 4) + "f.")
-    return sprite(grid, {"h": "#e4e8ee", "t": "#cdd3dc", "T": "#9aa3b2", "f": "#7d8696", "F": "#626b7a"})
-
-
 def monitor(screen):
     """A desktop monitor on a stand; screen: "off", or "a"/"b" for two lit frames."""
     rows = ["mmmmmmmmmmmm"]
@@ -424,28 +428,61 @@ def floor_concrete():
     return sprite(["".join(r) for r in g], {"t": "#c8ccd2", "s": "#b4b9c1", "d": "#bcc1c8"}, outline=False)
 
 
-def sidewalk():
-    """A 16x16 tile of pavement in front of the buildings (no outline)."""
-    g = [["t"] * 16 for _ in range(16)]
-    for y in range(16):
-        g[y][15] = "s"
-    g[15] = ["s"] * 16
-    return sprite(["".join(r) for r in g], {"t": "#cfd2d6", "s": "#b6bac0"}, outline=False)
+def desk_metal(width=32, palette="metal"):
+    """A desk on thin legs: brushed metal, white or black with a neon edge."""
+    colors = {
+        "metal": {"h": "#e4e8ee", "t": "#cdd3dc", "T": "#9aa3b2", "f": "#7d8696", "F": "#626b7a"},
+        "white": {"h": "#ffffff", "t": "#f2f4f7", "T": "#d4d9e0", "f": "#c4cad3", "F": "#a9b0bb"},
+        "black": {"h": "#5a5f70", "t": "#3a3e4c", "T": "#7fe0ff", "f": "#2a2d38", "F": "#1f222b"},
+    }[palette]
+    grid = ["h" * width] + ["t" * width] * 3 + ["T" * width] + ["f" * width] * 4 + ["F" * width]
+    for _ in range(4):
+        grid.append(".f" + "." * (width - 4) + "f.")
+    return sprite(grid, colors)
 
 
-def tree():
-    grid = [
-        "....gggggg....", "..gggGggggg...", ".ggGggggGgggg.", "gggggGgggggGgg", "gGgggggggGgggg",
-        "ggggGgggggggGg", ".gggggGggGggg.", "..ggggggggggg.", "....ggggggg...", "......tt......",
-        "......tt......", "......tt......", "......tt......", "......tt......", ".....tTTt.....",
-    ]
-    return sprite(grid, {"g": "#6cbf6a", "G": "#4f9a50", "t": "#8a6040", "T": "#6e4a30"})
+def brick():
+    """A 16x8 tile of the brick wall at the end of the building (no outline)."""
+    g = []
+    for y in range(8):
+        if y in (3, 7):
+            g.append("m" * 16)
+        elif y < 3:
+            g.append("bbbbbbbmbbbbbbbm")
+        else:
+            g.append("bbbmbbbbbbbmbbbb")
+    return sprite(g, {"b": "#b0614a", "m": "#d9c3a8"}, outline=False)
 
 
-def street_lamp(lit):
-    grid = [".yyyy.", "yyyyyy", ".pppp.", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..",
-            "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", ".pppp."]
-    return sprite(grid, {"y": "#ffe9a0" if lit else "#d8dde4", "p": "#4a5262"})
+def floor_tiles(kind):
+    """A 32x16 floor tile (no outline) for the other machines' offices."""
+    w, h = 32, 16
+    g = [["t"] * w for _ in range(h)]
+    if kind == "checker":      # white and grey tiles
+        for y in range(h):
+            for x in range(w):
+                g[y][x] = "t" if (x // 8 + y // 8) % 2 else "s"
+        colors = {"t": "#eef0f3", "s": "#d9dde3"}
+    elif kind == "dark-wood":  # long dark planks
+        for n, y in enumerate((3, 7, 11, 15)):
+            g[y] = ["s"] * w
+            for yy in range(y - 3, y):
+                g[yy][(n * 11) % w] = "s"
+        colors = {"t": "#8a5a3c", "s": "#6e4630"}
+    elif kind == "carpet":     # green carpet, a woven speckle
+        for y in range(h):
+            for x in range(w):
+                if (x * 3 + y * 5) % 7 == 0:
+                    g[y][x] = "s"
+        colors = {"t": "#7fae7a", "s": "#6c9a68"}
+    else:                      # "neon": dark tiles with glowing seams
+        for y in range(h):
+            g[y][0] = "s"
+        g[0] = ["s"] * w
+        g[0][0] = "c"
+        colors = {"t": "#2c2a44", "s": "#3e3a5e", "c": "#7fe0ff"}
+    return sprite(["".join(r) for r in g], colors, outline=False)
+
 
 # ---------------------------------------------------------------- output
 
@@ -497,7 +534,6 @@ def main():
     save_still("window-dusk", window("dusk"), sizes)
     save_still("window-night", window("night"), sizes)
     save_still("glow-cone", glow(40, 36, "cone"), sizes)
-    save_still("glow-pool", glow(30, 8, "pool"), sizes)
     save_still("plant", plant(), sizes)
     body, arms = couch()
     save_still("couch", body, sizes)
@@ -523,10 +559,11 @@ def main():
     save_still("monitor-off", monitor("off"), sizes)
     save_anim("monitor-on", [monitor("a"), monitor("b")], 400, sizes)
     save_still("floor-concrete", floor_concrete(), sizes)
-    save_still("sidewalk", sidewalk(), sizes)
-    save_still("tree", tree(), sizes)
-    save_still("street-lamp", street_lamp(False), sizes)
-    save_still("street-lamp-on", street_lamp(True), sizes)
+    save_still("desk-white", desk_metal(palette="white"), sizes)
+    save_still("desk-black", desk_metal(palette="black"), sizes)
+    save_still("brick", brick(), sizes)
+    for kind in ("checker", "dark-wood", "carpet", "neon"):
+        save_still(f"floor-{kind}", floor_tiles(kind), sizes)
 
     js = [
         "// Built by tools/build-assets.py: don't edit by hand.",

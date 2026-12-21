@@ -12,12 +12,14 @@ the space's color, with a desk per agent.
   nook with curtains turn up as needed, in a different order each time the office
   opens. When they have work again, they walk back. No trip takes more than 3
   seconds: from far rooms they run.
-- Spaces without agents are free rooms behind a door between the rooms and the
-  waiting room; its sign says how many. Click the door for a key to each.
-- Other Herdr machines work in one building across the street, a section each
-  with its name at street level, at desktop computers. Their agents show up
-  only while they work or wait for you; idle or done, they've gone home. With
-  nobody at work, a machine's section is dark.
+- Spaces without agents are free rooms behind a door in a hall between the
+  rooms and the waiting room; the sign over it says how many. Click the door
+  for a key to each.
+- Behind a brick wall where this office ends, each other Herdr machine has an
+  office of its own, each in a different style (floor, desks, screens, walls):
+  a hall with the machine's name and its own free rooms' door, then a room per
+  space. Their agents show up only while they work or wait for you; idle or
+  done, they've gone home, and with nobody at work the lights are off.
 - With a location set, the office follows the sun: at dusk the windows show a
   sunset, at night stars, the scene dims and the lamps come on.
 

@@ -265,7 +265,8 @@ ANIMATIONS = {
         {"arm_r": "snack"}, {"arm_r": "snack", "face": "chew", "bob": 1}, {"arm_r": "snack"},
     ]),
     # Dozing on the couch: seated, eyes shut, a slow breath.
-    "sleep": (160, [{"legs": "sit", "face": "blink", "bob": b} for b in (0, 0, 0, 0, 1, 1, 1, 1)]),
+    # Slow breathing: about three seconds a breath.
+    "sleep": (400, [{"legs": "sit", "face": "blink", "bob": b} for b in (0, 0, 0, 0, 1, 1, 1, 1)]),
     # Waving with the viewer's-right hand.
     "wave": (180, [
         {"arm_r": "up"}, {"arm_r": "up2"}, {"arm_r": "up"}, {"arm_r": "up2"},
