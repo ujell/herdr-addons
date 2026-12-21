@@ -93,18 +93,21 @@ export default class Agents extends View {
     // Per machine (null: this one): its OpenCode's jobs, the command that reached it, failures.
     this.oc = new Map();
     this.ocBinary = new Map();
+    this.ocSessions = new Map(); // per machine: its sessions, kept between looks (see readJobs)
     this.ocErrors = [];
     const refresh = (cx) => cx.spawn(async (cx) => {
-      if (this.ocLoading) return;
+      // In the background nobody's looking: catch up within a poll of coming back.
+      if (this.ocLoading || !window()?.active) return;
       this.ocLoading = true;
       try {
         const addresses = agents().filter(a => a.app === "opencode" || a.program?.key === "opencode").map(a => a.address);
-        // This machine always; others only while they run an OpenCode terminal.
-        const machines = [null, ...new Set(addresses.map(machineOf).filter(Boolean))];
+        // Only machines running an OpenCode terminal: nothing else could match.
+        const machines = [...new Set(addresses.map(machineOf))];
         const results = await Promise.all(machines.map(async machine => {
+          if (!this.ocSessions.has(machine)) this.ocSessions.set(machine, new Map());
           try {
             const data = await readJobs((command, args, options) => command === "hc" ? hc(args) : exec(command, args, { ...options, on: machine }),
-              addresses, machine ? "" : home(), { machine, binary: this.ocBinary.get(machine) });
+              addresses, machine ? "" : home(), { machine, binary: this.ocBinary.get(machine), cache: this.ocSessions.get(machine) });
             if (data.binary) this.ocBinary.set(machine, data.binary);
             return { machine, data, error: null };
           }

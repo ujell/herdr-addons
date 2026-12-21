@@ -1,0 +1,88 @@
+# Spaces with their agents
+
+This is a workspace copy of Herdr's Spaces panel that lists each space's agents
+beneath it, so spaces and agents read as one list instead of two panels.
+
+Everything the Spaces panel does stays: colored avatars, worktrees under their
+checkout, a header per machine, branch and ahead/behind, the right-click menu,
+drag to reorder, and the narrow rail.
+
+Under each space, the panel adds:
+
+- **its agents**, with their program icon, the tab's name (or the agent's own
+  title when the tab has no name), how long they've been in their state, and
+  their status: a spinner while working, **Needs you** when blocked, a dot when
+  done, a ring when idle. Click one to focus it.
+- **sub-agent terminals**, in a tree under the agent that started them. Click
+  one to focus or peek at it.
+- **OpenCode subagents**, under the OpenCode session that started them, with
+  their model and status. Click one to open its session in a new OpenCode tab;
+  further clicks focus that tab. The tab is interactive, so avoid sending
+  prompts or interrupting the subagent unless you intend to. While it's open,
+  the tab shows as the subagent, not as an agent of its own. OpenCode agents
+  get a badge with their model too.
+
+OpenCode subagents work as in [agents-opencode](../agents-opencode/README.md),
+so this panel replaces it. While an OpenCode terminal is open and the Herdr
+window is in front, the mod asks the local OpenCode V2 service (`opencode api`)
+every three seconds for running subagent jobs, and reads session IDs from
+`hc get` terminal records. A session is fetched again only while it runs or
+once as it stops; in the background the mod asks nothing and catches up within
+three seconds of coming back. It matches a job only when exactly one terminal
+holds its root session, and hides it otherwise rather than guess. OpenCode must
+be on the PATH available to Herdr or in `~/.opencode/bin/`; on Windows the mod
+recognizes `opencode.exe` and the `opencode.cmd` npm shim. Terminals on other
+Herdr machines are asked through herdr-core while they're connected and run an
+OpenCode terminal. If an OpenCode can't be reached while it runs terminals, the panel
+header says so. The matched subagents are shared with other mods under the
+`opencode.subagents` key, as agents-opencode does, so the
+[Office](../office/README.md) mod keeps drawing them.
+
+`opencode.js` is a copy of agents-opencode's, so each mod installs on its own.
+`test/opencode-sync.test.js` fails when the two differ.
+
+A chevron after a space's name folds its agents away. Folded, it shows how many
+there are, in the color of the most urgent one. Folds are remembered. In the
+narrow rail, spaces show only their overall status, as before.
+
+## Install
+
+Use Herdr 0.1.21 or newer. From the root of the checkout, run the commands for
+your OS. They stop if the mod is already installed.
+
+**macOS / Linux**
+
+```sh
+mods="${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}/mods"
+mkdir -p "$mods" &&
+  mkdir "$mods/spaces-agents" &&
+  cp -R spaces-agents/. "$mods/spaces-agents/"
+```
+
+**Windows (PowerShell)**
+
+```powershell
+& {
+    $app = if ($env:HERDR_APP_HOME) { $env:HERDR_APP_HOME }
+           elseif ($env:XDG_CONFIG_HOME) { Join-Path $env:XDG_CONFIG_HOME "herdr-app" }
+           else { Join-Path $HOME ".config\herdr-app" }
+    $mods = Join-Path $app "mods"
+    $target = Join-Path $mods "spaces-agents"
+    New-Item -ItemType Directory -Force -Path $mods -ErrorAction Stop | Out-Null
+    New-Item -ItemType Directory -Path $target -ErrorAction Stop | Out-Null
+    Copy-Item -Path ".\spaces-agents\*" -Destination $target -Recurse -ErrorAction Stop
+}
+```
+
+## Setup
+
+Point the Spaces block of a custom layout at this mod
+(`"content": { "mod": "spaces-agents" }`) and remove the Agents block: this
+panel shows what it showed, OpenCode subagents included. The shipped `spaces` mod is restored by Herdr on startup;
+use a custom layout to keep the change.
+
+## Verify
+
+Run `node --test` from this folder, and `herdr-app check spaces-agents` from the
+root of the checkout for initial rendering. To see the agents, open the layout with an agent running in a space:
+it appears under that space, and its status changes as it works.

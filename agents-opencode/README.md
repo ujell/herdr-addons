@@ -4,8 +4,10 @@ This is a workspace copy of the Herdr Agents mod, with running
 OpenCode subagent jobs shown beneath their parent.
 The existing panel's terminal subagents and controls remain unchanged.
 
-The mod polls the local OpenCode V2 service every three seconds using
-`opencode api`, and reads session IDs from `hc get` terminal records. It
+While an OpenCode terminal is open and the Herdr window is in front, the mod
+polls the local OpenCode V2 service every three seconds using
+`opencode api`, and reads session IDs from `hc get` terminal records. A session
+is fetched again only while it runs or once as it stops. It
 associates jobs only when exactly one local terminal reports the root session
 ID. Otherwise it deliberately hides those jobs rather than guessing. Finished or
 stopped children stay under their parent while their viewer tab remains open.
@@ -27,7 +29,8 @@ full provider and model ID. A badge is omitted when the model is unavailable.
 The matched subagents are also shared with other mods under the
 `opencode.subagents` key (parent terminal address → its subagents' id, title,
 agent and status), written only when they change. The [Office](../office/README.md)
-mod draws them as animals.
+mod draws them as animals. [Spaces with their agents](../spaces-agents/README.md)
+does the same matching and sharing itself, so it can replace this panel.
 
 ## Install
 

@@ -100,7 +100,10 @@ export function matchJobs(jobs, sessions, records, agents, active = null, machin
 
 // `machine`: read that machine's OpenCode (exec must run there) and terminals.
 // `binary`: the command that worked last time, tried first.
-export async function readJobs(exec, addresses = [], home = "", { machine = null, binary: known = null } = {}) {
+// `cache`: a Map kept between calls for one machine. A session's parent and folder never
+// change, and its title, model and outcome change only while it runs or as it stops, so a
+// session that was idle at the last look and is idle now is not asked for again.
+export async function readJobs(exec, addresses = [], home = "", { machine = null, binary: known = null, cache = null } = {}) {
   let candidates;
   if (machine) {
     // Another machine's OS is unknown; its commands start in its home folder.
@@ -150,12 +153,19 @@ export async function readJobs(exec, addresses = [], home = "", { machine = null
     else for (const id of Object.keys(terminal.records ?? {})) ids.add(id);
   }
   const sessions = new Map();
+  // Without OpenCode's activity, nothing says a session stood still: ask for all of them.
+  const kept = (id) => {
+    const c = active && cache?.get(id);
+    return c && !c.active && !active[id] ? c.session : null;
+  };
   // Follow parents rather than assuming a session list fits on one page.
   while (ids.size) {
     const batch = [...ids].filter(id => !sessions.has(id));
     ids.clear();
     if (!batch.length) break;
     const values = await Promise.all(batch.map(async id => {
+      const session = kept(id);
+      if (session) return { data: session };
       try { return await get(`/api/session/${encodeURIComponent(id)}`); }
       catch { return null; }
     }));
@@ -166,6 +176,11 @@ export async function readJobs(exec, addresses = [], home = "", { machine = null
       sessions.set(s.id, s);
       if (s.parentID && !sessions.has(s.parentID)) ids.add(s.parentID);
     }
+  }
+  // Only the sessions reached this time stay remembered.
+  if (cache) {
+    cache.clear();
+    for (const s of sessions.values()) cache.set(s.id, { session: s, active: Boolean(active?.[s.id]) });
   }
   return { jobs, records, sessions: [...sessions.values()], binary, active };
 }

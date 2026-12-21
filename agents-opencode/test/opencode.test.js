@@ -62,6 +62,41 @@ test("loads sessions and follows parent links", async () => {
   assert.equal(matchJobs([job], result.sessions, result.records, agents).get("t1")[0].model.id, "deepseek-v4.1-flash-free");
 });
 
+test("asks again only for sessions that are new, running, or just stopped", async () => {
+  const grandchild = { id: "grandchild", parentID: "child" };
+  let active = { grandchild: { type: "running" } };
+  const asked = [];
+  const data = { "/api/experimental/job": { data: [job] }, "/api/session/root": { data: root },
+    "/api/session/child": { data: child }, "/api/session/grandchild": { data: grandchild } };
+  const read = (cache) => readJobs(async (cmd, args) => {
+    if (cmd === "hc") return { code: 0, stdout: JSON.stringify({ records: { root: {} } }) };
+    if (args[2] === "/api/session/active") return { code: 0, stdout: JSON.stringify({ data: active }) };
+    if (args[2].startsWith("/api/session/")) asked.push(args[2].slice(13));
+    return { code: 0, stdout: JSON.stringify(data[args[2]]) };
+  }, ["t1"], "", { cache });
+  const cache = new Map();
+  await read(cache);
+  assert.deepEqual(asked.sort(), ["child", "grandchild", "root"]);
+  // Still running: only it is asked again.
+  asked.length = 0;
+  const again = await read(cache);
+  assert.deepEqual(asked, ["grandchild"]);
+  assert.deepEqual(new Set(again.sessions.map(s => s.id)), new Set(["root", "child", "grandchild"]));
+  // Just stopped: asked once more for its outcome, then not again.
+  active = {};
+  asked.length = 0;
+  await read(cache);
+  assert.deepEqual(asked, ["grandchild"]);
+  asked.length = 0;
+  await read(cache);
+  assert.deepEqual(asked, []);
+  // Without OpenCode's activity, every session is asked for.
+  active = null;
+  asked.length = 0;
+  await read(cache);
+  assert.deepEqual(asked.sort(), ["child", "grandchild", "root"]);
+});
+
 test("model labels keep family, version and useful tier", () => {
   assert.equal(modelLabel({ id: "gpt-6.3-astra" }), "GPT 6.3 Astra");
   assert.equal(modelLabel({ id: "gpt-6.1-terra" }), "GPT 6.1 Terra");
