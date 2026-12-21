@@ -484,9 +484,10 @@ export default class OfficeRooms extends View {
     const providerTag = (a, cxU) => {
       const name = providerOf(a);
       if (!name) return div();
-      return this.box(cxU - 15, DESK_TOP + 5, 30, 5).flex().items_center().justify_center().child(
-        div().max_w(28 * S).px(S).h(4.5 * S).flex().items_center().bg("#fff8ec").border_1().border_color(OUTLINE).rounded(S)
-          .text_size(9).text_color("#4a3a30").whitespace_nowrap().truncate().tooltip(modelOf(a) || name).child(name));
+      return this.box(cxU - 17, DESK_TOP + 4, 34, 7).flex().items_center().justify_center().child(
+        div().max_w(32 * S).px(2 * S).h(6 * S).flex().items_center().bg("#ffffff").border_1().border_color(OUTLINE).rounded(1.5 * S)
+          .text_size(textSize).font_semibold().text_color("#2b2020").whitespace_nowrap().truncate()
+          .tooltip(modelOf(a) || name).child(name));
     };
     for (const r of lay.placed) {
       wall(r.x, r.w, tint(r.color, 0.84), tint(r.color, 0.72), tint(r.color, 0.45));
@@ -535,7 +536,7 @@ export default class OfficeRooms extends View {
         .cursor_pointer().tooltip(freeList.length ? freeList.map((f) => f.name).join(", ") : "No free rooms")
         .on_click(toggle).child(image(this.pic(open ? "door-open" : "door")).size_full()));
       over.push(div().id(`sign-${key}`).absolute().left((hallU - WALL_W / 2) * S).w((LOBBY_W + WALL_W) * S)
-        .top(this.oy - 4 * S).h(18 * S).flex().items_end().justify_center()
+        .top(this.oy - 6 * S).h(18 * S).flex().items_end().justify_center()
         .child(sign.id(`sign-in-${key}`).cursor_pointer().tooltip(signTip).on_click(toggle)));
       if (!open) return;
       // The key rack: in screen px so the names stay readable; it grows up the wall.
@@ -564,10 +565,10 @@ export default class OfficeRooms extends View {
     wall(lay.lobbyX, LOBBY_W, "#f3ead8", "#e2d4b8", "#a08a6a");
     divider(lay.lobbyX + LOBBY_W);
     door("local", lay.lobbyX, free,
-      div().flex().flex_col().items_center().px(2 * S).pb(0.5 * S).bg("#2f6a4a").border_1().border_color(OUTLINE).rounded(S)
+      div().flex().flex_col().items_center().min_w(DOOR_W * S).px(1.5 * S).py(S).bg("#2f6a4a").border_1().border_color(OUTLINE).rounded(S)
         .children([
-          div().text_size(textSize + 8).font_bold().text_color("#ffe9a0").child(String(free.length)),
-          div().text_size(Math.max(9, textSize - 2)).font_semibold().text_color("#ffffff").whitespace_nowrap()
+          div().text_size(textSize + 6).line_height(`${textSize + 7}px`).font_bold().text_color("#ffe9a0").child(String(free.length)),
+          div().text_size(Math.max(9, textSize - 2)).line_height(`${Math.max(9, textSize - 2) + 2}px`).font_semibold().text_color("#ffffff").whitespace_nowrap()
             .child(free.length === 1 ? "free room" : "free rooms"),
         ]),
       free.length ? `Free rooms: ${free.map((f) => f.name).join(", ")}` : "Every space has agents");
@@ -633,7 +634,9 @@ export default class OfficeRooms extends View {
     wall(lay.waitX, waitW, "#e4efdc", "#d2e2c6", "#8a9a7a");
     lamps.push({ x: lay.waitX + Math.min(waitW / 2, 60) });
     back.push(this.img("picture-cat", lay.waitX + Math.min(waitW / 2, 60) + 18, -TOP_BAND + 1));
-    over.push(plate(lay.waitX + 4, 40, "waiting room", "#8fb39a"));
+    // Its plate at the far end, by the plant, clear of the stations and the Zs.
+    const waitPlateU = Math.ceil(("waiting room".length * textSize * 0.6 + 5 * S + 4) / S);
+    over.push(plate(Math.max(lay.waitX + 4, lay.waitX + waitW - 6 - waitPlateU), 40, "waiting room", "#8fb39a"));
     for (const st of lay.stations) {
       if (st.kind === "sofa") {
         couchBack.push(this.img("couch", st.x, COUCH_TOP));
@@ -708,10 +711,10 @@ export default class OfficeRooms extends View {
           const px = slot.st.x + 3 + wx, py = POD_TOP + wy;
           onCouch.push(this.box(px, py, ww, wh).overflow_hidden().child(
             person(a, `${who}-sleep`, { x: at.x - px, y: at.y - py }, 1, true)));
-          over.push(this.bobbing("zzz", slot.st.x + 26, POD_TOP - 17, 3, 2400));
+          couchFront.push(this.bobbing("zzz", slot.st.x + 34, POD_TOP - 15, 3, 2400));
         } else {
           onCouch.push(person(a, `${who}-${doing}`, at, 1));
-          if (doing === "sleep") over.push(this.bobbing("zzz", at.x + 14, 0, 3, 2400));
+          if (doing === "sleep") couchFront.push(this.bobbing("zzz", at.x + 14, 0, 3, 2400));
         }
         const room = deskOf[a.address].room;
         over.push(this.box(at.x + 1, 48, SEAT_W - 1, 5).flex().items_center().child(
