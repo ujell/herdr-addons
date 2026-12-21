@@ -23,7 +23,7 @@ the space's color, with a desk per agent.
   (asleep at night). Too little room for one, and there's no garden.
 - Behind a brick wall where this office ends, each other Herdr machine has an
   office of its own, each in a different style (floor, desks, screens, walls):
-  the machine's name on a sign at the top middle, a hall with its own free
+  the machine's name on a wooden sign hanging on chains at the top middle, a hall with its own free
   rooms' door and board, then a room per space. Their agents show up only while they work or wait for you; idle or
   done, they've gone home, and with nobody at work the lights are off over an
   empty desk.

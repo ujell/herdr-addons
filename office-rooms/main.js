@@ -744,17 +744,22 @@ export default class OfficeRooms extends View {
       door(`m-${b.name}`, b.hall, b.free,
         board(String(b.free.length).padStart(2, "0"), div().child(b.free.length === 1 ? "FREE ROOM" : "FREE ROOMS")),
         `${b.name}: ${b.free.length} free room${b.free.length === 1 ? "" : "s"}`);
-      // The machine's name on a sign hanging at the top middle of its office, like
-      // a company's.
-      const signPx = Math.ceil(b.name.length * (textSize + 2) * 0.62) + 8 * S;
+      // The machine's name on a wooden sign hanging on two chains at the top
+      // middle of its office, like a company's: two ends and a middle as long as
+      // the name.
+      const midU = Math.ceil((b.name.length * (textSize + 2) * 0.62 + 4 * S) / S);
+      const signW = midU + 8;
       const signMid = (b.hall + b.end) / 2;
-      const signU = [signMid - signPx / S / 2 - 2, signMid + signPx / S / 2 + 2];
-      for (const cx of [signU[0] + 4, signU[1] - 4]) {
-        back.push(div().absolute().left(Math.round(cx * S)).top(0).w(Math.max(1, S / 2)).h(this.oy - (TOP_BAND - 1) * S).bg("#6a5a4a"));
-      }
-      over.push(div().absolute().left(Math.round(signMid * S - signPx / 2)).w(signPx).top(this.oy - (TOP_BAND - 1) * S).h(7 * S)
-        .flex().items_center().justify_center().bg(st.trim === "#7fe0ff" ? "#24213a" : "#2f3542").border_2().border_color(st.trim)
-        .rounded(S).text_size(textSize + 2).font_bold().text_color("#fff3c4").whitespace_nowrap()
+      const signX = Math.round(signMid - signW / 2);
+      const signY = -TOP_BAND + 1;
+      const signU = [signX - 2, signX + signW + 2];
+      const sceneTopU = -Math.ceil(this.oy / S);
+      for (const cx of [signX + 3, signX + signW - 6]) over.push(tiles("chain", cx, sceneTopU, 3, signY - sceneTopU + 1));
+      over.push(this.img("sign-l", signX, signY));
+      over.push(tiles("sign-m", signX + 4, signY, midU, SIZE["sign-m"][1]));
+      over.push(this.img("sign-r", signX + 4 + midU, signY));
+      over.push(this.box(signX + 4, signY + 1, midU, SIZE["sign-m"][1] - 2).flex().items_center().justify_center()
+        .text_size(textSize + 2).font_bold().text_color("#fff3d6").whitespace_nowrap()
         .tooltip(`Agents at work on ${b.name}`).child(b.name));
       if (!b.rooms.length) {
         // Nobody's at work there: the lights are off.
@@ -854,7 +859,11 @@ export default class OfficeRooms extends View {
     // The waiting room.
     wall(lay.waitX, waitW, "#e4efdc", "#d2e2c6", "#8a9a7a");
     lamps.push({ x: lay.waitX + Math.min(waitW / 2, 60) });
-    back.push(this.img(PICTURES[picN++ % PICTURES.length], lay.waitX + Math.min(waitW / 2, 60) + 18, -TOP_BAND + 1));
+    // Its plate at the far end, by the plant, clear of the stations and the Zs.
+    const waitPlateU = Math.ceil(("waiting room".length * textSize * 0.6 + 5 * S + 4) / S);
+    const waitPlateX = Math.max(lay.waitX + 4, lay.waitX + waitW - 6 - waitPlateU);
+    const waitPicX = lay.waitX + Math.min(waitW / 2, 60) + 18;
+    if (waitPicX + 24 < waitPlateX) back.push(this.img(PICTURES[picN++ % PICTURES.length], waitPicX, -TOP_BAND + 1));
     // A few windows along it, short of the plate, and on the wall above, now a
     // picture, now something else.
     const lampX = lay.waitX + Math.min(waitW / 2, 60);
@@ -866,9 +875,7 @@ export default class OfficeRooms extends View {
         back.push(this.img(name, above, -TOP_BAND + 1));
       }
     }
-    // Its plate at the far end, by the plant, clear of the stations and the Zs.
-    const waitPlateU = Math.ceil(("waiting room".length * textSize * 0.6 + 5 * S + 4) / S);
-    over.push(plate(Math.max(lay.waitX + 4, lay.waitX + waitW - 6 - waitPlateU), 40, "waiting room", "#8fb39a"));
+    over.push(plate(waitPlateX, 40, "waiting room", "#8fb39a"));
     for (const st of lay.stations) {
       if (st.kind === "sofa") {
         couchBack.push(this.img("couch", st.x, COUCH_TOP));

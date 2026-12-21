@@ -104,6 +104,26 @@ def book_pile(rows):
                       "g": "#5fb86a", "G": "#3f8a4a", "p": "#a070d0", "P": "#7a50a8", "o": "#f08a4a", "O": "#c46a32"})
 
 
+SIGN_COLORS = {"k": "#3b2a2a", "f": "#6e4a30", "w": "#b8834a", "W": "#a57440", "n": "#e8d8a8", "c": "#8a8f98", "C": "#5a5f68"}
+
+
+def sign_piece(part):
+    """A wooden sign, in three pieces: its left end, a middle that tiles, its right end.
+    11 rows: outline, frame, seven of wood with grain, frame, outline."""
+    if part == "m":
+        rows = ["kkkk", "ffff"] + ["wwww", "WWWw", "wwww", "wwww", "wWWW", "wwww", "wwww"] + ["ffff", "kkkk"]
+    else:
+        rows = [".kkk", "kfff"] + ["kfnw", "kfww", "kfww", "kfww", "kfww", "kfww", "kfnw"] + ["kfff", ".kkk"]
+        if part == "r":
+            rows = [r[::-1].replace("n", "n") for r in rows]
+    return sprite(rows, SIGN_COLORS, outline=False)
+
+
+def chain():
+    """A link of chain, 3x4, tiling downwards."""
+    return sprite([".c.", "c.c", "c.c", ".C."], SIGN_COLORS, outline=False)
+
+
 def chair_back(color):
     grid = ["..aaaaaaaaaaaa..", ".aaaaaaaaaaaaaa."] + ["a" * 16] * 4 + ["A" * 16] * 4
     return sprite(grid, {"a": tint(color, 0.25), "A": tint(color, 0.05)})
@@ -818,6 +838,9 @@ def main():
     for kind in ("papers", "mug", "books", "phone", "folder", "stack", "ball", "mug2"):
         save_still(f"clutter-{kind}", clutter(kind), sizes)
     save_still("book-pile-low", book_pile(6), sizes)
+    for part in "lmr":
+        save_still(f"sign-{part}", sign_piece(part), sizes)
+    save_still("chain", chain(), sizes)
     save_still("book-pile-high", book_pile(10), sizes)
     for key, color in MARK.items():
         save_still(f"chair-{key}", chair_back(color), sizes)
