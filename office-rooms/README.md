@@ -23,10 +23,12 @@ the space's color, with a desk per agent.
   (asleep at night). Too little room for one, and there's no garden.
 - Behind a brick wall where this office ends, each other Herdr machine has an
   office of its own, each in a different style (floor, desks, screens, walls):
-  the machine's name on a wooden sign hanging on chains at the top middle, a hall with its own free
-  rooms' door and board, then a room per space. Their agents show up only while they work or wait for you; idle or
-  done, they've gone home, and with nobody at work the lights are off over an
-  empty desk.
+  the machine's name on a wooden sign hanging on chains at the top middle, a
+  hall with its own free rooms' door and board, then a room per space. Their
+  agents show up only while they work or wait for you; idle or done, they've
+  gone home, and with nobody at work the lights are off over an empty desk.
+  When the machine can't be reached, its whole office is dark and its board
+  says OFFLINE.
 - With a location set, the office follows the sun: at dusk the windows show a
   sunset, at night stars, and the lamps come on.
 
@@ -142,9 +144,10 @@ nothing:
 ```
 
 Add `"only": true` to the demo to leave out your real spaces and agents, and
-`"doorOpen": true` to start with the free rooms' door open, and `"order"` (for
+`"doorOpen": true` to start with the free rooms' door open, `"order"` (for
 example `["games", "sofa"]`) to fix the order the waiting room's stations
-appear in.
+appear in, and `"offline"` (a list of machine names) to show those machines
+as unreachable.
 
 ## The pictures
 

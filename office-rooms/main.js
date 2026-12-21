@@ -8,7 +8,7 @@
 // they work. An agent's clothes say which model it runs.
 // Hover anyone to see what they're on; click them to go to their terminal.
 import { View, div, image } from "gpui-kit";
-import { agents, spaces, shared, setShared, run, props } from "herdr";
+import { agents, spaces, machines as hostMachines, shared, setShared, run, props } from "herdr";
 import { SIZE, PEOPLE_PER_OUTFIT } from "./assets.js";
 
 // The scene, in art pixels (u). It is drawn at S px per u, 2 or 3.
@@ -117,17 +117,19 @@ const AT_WORK = new Set(["working", "blocked"]);
 // For trying the scene without those agents: the "demo" prop adds made-up spaces
 // and agents, e.g. { "spaces": [{ "id": "d1", "name": "api", "machine": "box" }],
 // "agents": [{ "space": "d1", "status": "working" }] }; "only": true leaves out the
-// real ones, "doorOpen": true starts with the free rooms' door open.
+// real ones, "doorOpen": true starts with the free rooms' door open, "offline"
+// lists machines to show as unreachable.
 function demo() {
   const d = props()?.demo;
-  if (!d || typeof d !== "object") return { spaces: [], agents: [], only: false };
+  if (!d || typeof d !== "object") return { spaces: [], agents: [], only: false, offline: [] };
   const sp = Array.isArray(d.spaces) ? d.spaces : [];
   const names = Object.fromEntries(sp.map((s) => [s.id, s.name]));
   const ag = (Array.isArray(d.agents) ? d.agents : []).map((a, i) => ({
     address: `demo/${i}`, pane: null, tab: null, tab_index: 1, tab_name: "demo", app: "demo", title: "demo",
     space_name: names[a.space] ?? a.space, ...a,
   }));
-  return { spaces: sp.map((s) => ({ machine: null, ...s })), agents: ag, only: d.only === true };
+  return { spaces: sp.map((s) => ({ machine: null, ...s })), agents: ag, only: d.only === true,
+    offline: Array.isArray(d.offline) ? d.offline : [] };
 }
 
 function hashOf(text) {
@@ -328,7 +330,8 @@ export default class OfficeRooms extends View {
       let k = hashOf(name) % STYLES.length;
       for (let i = 0; i < STYLES.length && used.has(k); i++) k = (k + 1) % STYLES.length;
       used.add(k);
-      return { name, ...m, style: STYLES[k] };
+      const offline = fake.offline.includes(name) || hostMachines().some((h) => h.name === name && h.layout === "unavailable");
+      return { name, ...m, style: STYLES[k], offline };
     });
     return { list, rooms, free, machines: out };
   }
@@ -375,7 +378,7 @@ export default class OfficeRooms extends View {
         ix += w + DIVIDER;
       }
       if (!inner.length) ix += CLOSED_W + DIVIDER;
-      buildings.push({ name: m.name, x: ax, hall, end: ix - DIVIDER, rooms: inner, free: m.free, style: m.style });
+      buildings.push({ name: m.name, x: ax, hall, end: ix - DIVIDER, rooms: inner, free: m.free, style: m.style, offline: m.offline });
       ax = ix - DIVIDER;
     }
     return { placed, lobbyX, waitX, waitMin, stations, buildings, annexW: ax };
@@ -741,9 +744,13 @@ export default class OfficeRooms extends View {
       back.push(tiles(st.floor, b.hall, WALL_H, b.end - b.hall, ROOM_FLOOR - WALL_H));
       wall(b.hall, LOBBY_W, st.hall, mix(st.hall, "#000000", 0.08), st.trim);
       divider(b.hall + LOBBY_W);
-      door(`m-${b.name}`, b.hall, b.free,
-        board(String(b.free.length).padStart(2, "0"), div().child(b.free.length === 1 ? "FREE ROOM" : "FREE ROOMS")),
-        `${b.name}: ${b.free.length} free room${b.free.length === 1 ? "" : "s"}`);
+      door(`m-${b.name}`, b.hall, b.offline ? [] : b.free,
+        b.offline ? board("--", div().child("OFFLINE"))
+          : board(String(b.free.length).padStart(2, "0"), div().child(b.free.length === 1 ? "FREE ROOM" : "FREE ROOMS")),
+        b.offline ? `${b.name} can't be reached` : `${b.name}: ${b.free.length} free room${b.free.length === 1 ? "" : "s"}`);
+      // Unreachable: the whole office in the dark, behind its brick wall.
+      if (b.offline) couchFront.push(div().id(`offline-${b.name}`).absolute().left(b.hall * S).top(0).w((b.end - b.hall) * S)
+        .h(this.oy + ROOM_FLOOR * S).bg("#080a18c8").tooltip(`${b.name} can't be reached`));
       // The machine's name on a wooden sign hanging on two chains at the top
       // middle of its office, like a company's: two ends and a middle as long as
       // the name.
@@ -771,7 +778,7 @@ export default class OfficeRooms extends View {
         chairs.push(this.img("chair-plain", cxU - 9, 21));
         desks.push(this.img(st.desk, cxU - 17, DESK_TOP - 1));
         desks.push(st.screen === "monitor" ? this.img("monitor-off", cxU + 5, DESK_TOP - 10) : this.img("laptop-off", cxU - 7, DESK_TOP - 4));
-        couchFront.push(div().absolute().left(x * S).top(0).w(CLOSED_W * S).h(this.oy + ROOM_FLOOR * S).bg("#14183870")
+        couchFront.push(div().absolute().left(x * S).top(0).w(CLOSED_W * S).h(this.oy + ROOM_FLOOR * S).bg(b.offline ? "#00000000" : "#0c1028a8")
           .tooltip(`Nobody at work on ${b.name}`).id(`closed-${b.name}`));
         continue;
       }
@@ -858,7 +865,8 @@ export default class OfficeRooms extends View {
 
     // The waiting room.
     wall(lay.waitX, waitW, "#e4efdc", "#d2e2c6", "#8a9a7a");
-    lamps.push({ x: lay.waitX + Math.min(waitW / 2, 60) });
+    // A ceiling lamp every 80 or so along it.
+    for (let x = lay.waitX + Math.min(waitW / 2, 60); x < lay.waitX + waitW - 24; x += 80) lamps.push({ x });
     // Its plate at the far end, by the plant, clear of the stations and the Zs.
     const waitPlateU = Math.ceil(("waiting room".length * textSize * 0.6 + 5 * S + 4) / S);
     const waitPlateX = Math.max(lay.waitX + 4, lay.waitX + waitW - 6 - waitPlateU);
