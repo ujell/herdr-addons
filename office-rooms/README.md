@@ -13,16 +13,19 @@ the space's color, with a desk per agent.
   in a different order each time the office opens, with one place to spare:
   now and then someone gets up and goes to a free place at another station.
   A station stays once it's there, so the office keeps its size, until the
-  office opens again or the pane gets too narrow for it. When they have work again, they walk back. No trip takes more than 3
-  seconds: from far rooms they run.
+  office opens again or the pane gets too narrow for it. When they have work
+  again, they walk back. No trip takes more than 3 seconds: from far rooms
+  they run.
 - Spaces without agents are free rooms behind a door in a hall between the
-  rooms and the waiting room; a dot-matrix board over it shows how many. Click the door for a key to each.
+  rooms and the waiting room; a dot-matrix board over it shows how many.
+  Click the door for a key to each.
 - With few agents the office stays small: the waiting room takes a little of
   the spare width, and the rest becomes a garden behind a brick wall, with
   trees, bushes, tulips, daisies and a sunflower, a lamp, and birds on the
   fence and in the sky (asleep at night). A dog sits by its house (inside it
   at night or in bad weather), a cat on the fence; by day a rabbit and
-  butterflies, at night a hedgehog. Rain and snow send them in. Too little room for one, and there's no garden.
+  butterflies, at night a hedgehog. Rain and snow send them in. Too little
+  room for one, and there's no garden.
 - In a corner left of the rooms stands a bin. When you close an agent, the
   mess on its desk goes in it: the messier the desk, the more. It fills up and
   then overflows with bags beside it, until now and then a janitor comes in
@@ -196,5 +199,6 @@ Then watch the strip: a room appears for each space with agents; leave an agent
 idle and it walks to the waiting room; give it work and it walks back. Set
 `"sky": "night"` to see the lamps without waiting for the evening. Tested
 on macOS only, with agents on one other machine for the annex. The mod uses
-only Herdr's own API, its own files and Open-Meteo, with no paths or commands of its own,
-so nothing should differ on Windows or Linux, but it wasn't tried there.
+only Herdr's own API, its own files and Open-Meteo, with no paths or commands
+of its own, so nothing should differ on Windows or Linux, but it wasn't tried
+there.
