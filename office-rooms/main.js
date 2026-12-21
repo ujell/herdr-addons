@@ -38,7 +38,8 @@ const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flo
   .map((k) => `picture-${k}`);
 const DECOS = ["clock", "shelf", "calendar", "cork", "hanging", "rocket"].map((k) => `deco-${k}`);
 const POTS = ["pot-tall", "pot-cactus", "pot-flowers", "floor-lamp", "plant"];
-const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit"]); // animated: .webp
+const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit", "dog", "cat", "rabbit", "butterfly-a", "butterfly-b"]); // animated: .webp
+const FLOWERS = ["bush", "bush-pink", "bush-yellow", "pot-flowers", "tulips-red", "tulips-yellow", "tulips-purple", "tulips-pink", "sunflower", "daisies"];
 const WAIT_EXTRA = 60;       // room the waiting room gets beyond what it needs, before a garden
 const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
 const STARTED = "opencode.started";   // OpenCode sessions' start, from the spaces mod
@@ -874,16 +875,22 @@ export default class OfficeRooms extends View {
       // Plants along it, a tree every so often, picked by the session's seed.
       let seed = this.picFrom * 7919 + 13;
       const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) % 1000) / 1000;
-      // A tree every 60 or so (a big one or a small one), bushes and flowers between.
+      // A tree every 60 or so (a big one or a small one), bushes and flowers between;
+      // in a garden big enough, a doghouse after the first tree.
       const plants = [];
+      let doghouseX = null;
       for (let x = g0 + 8; x < g1 - 30; ) {
         const big = rnd() < 0.6;
         plants.push({ kind: big ? "tree-big" : "tree", x });
         x += SIZE[big ? "tree-big" : "tree"][0] + 4;
+        if (doghouseX === null && gardenW >= 130) {
+          doghouseX = x + 2;
+          x += SIZE.doghouse[0] + 22; // and room for the dog in front
+        }
         const stop = Math.min(g1 - 26, x + 30 + Math.floor(rnd() * 20));
         while (x + 12 < stop) {
           if (rnd() < 0.75) {
-            const kind = ["bush", "bush-pink", "bush-yellow", "pot-flowers"][Math.floor(rnd() * 4)];
+            const kind = FLOWERS[Math.floor(rnd() * FLOWERS.length)];
             plants.push({ kind, x });
             x += SIZE[kind][0] + 2 + Math.floor(rnd() * 6);
           } else x += 8;
@@ -891,12 +898,51 @@ export default class OfficeRooms extends View {
         x += 4;
       }
       for (const p of plants) back.push(this.img(p.kind, p.x, 47 - SIZE[p.kind][1]));
+      // Animals: a dog by its house (inside it at night or in bad weather), a cat on
+      // the fence (asleep on it at night), by day a rabbit and butterflies, at night
+      // a hedgehog. Rain and snow send everyone in but the dog.
+      const night = dark >= 0.75, wet = FALLING.has(weather);
+      const freeX = (w) => { // a spot on the grass in front, picked by the seed
+        return g0 + 6 + Math.floor(rnd() * Math.max(1, gardenW - w - 30));
+      };
+      if (doghouseX !== null) {
+        const inside = night || wet;
+        back.push(this.img(inside ? "doghouse-dog" : "doghouse", doghouseX, 47 - SIZE.doghouse[1]));
+        if (!inside) back.push(this.img("dog", doghouseX + SIZE.doghouse[0] + 2, 49 - SIZE.dog[1]));
+      } else if (!wet) {
+        const dx = freeX(SIZE.dog[0]);
+        back.push(this.img(night ? "dog-sleep" : "dog", dx, 49 - SIZE[night ? "dog-sleep" : "dog"][1]));
+      }
+      // The cat sits where no tree hides the fence.
+      const trees = plants.filter((p) => p.kind.startsWith("tree")).map((p) => [p.x - 2, p.x + SIZE[p.kind][0] + 2]);
+      let catX = null;
+      for (let x = g0 + Math.floor(gardenW * 0.5); x < g1 - 24 && catX === null; x += 4) {
+        if (!trees.some(([a, b]) => x + 12 > a && x < b)) catX = x;
+      }
+      if (!wet && catX !== null) {
+        const catPic = night ? "cat-sleep" : "cat";
+        back.push(this.img(catPic, catX, WALL_H - 11 - SIZE[catPic][1] + 2));
+      }
+      if (!wet && !night && gardenW >= 150) back.push(this.img("rabbit", freeX(SIZE.rabbit[0]), 49 - SIZE.rabbit[1]));
+      if (!wet && night && gardenW >= 100) back.push(this.img("hedgehog", freeX(SIZE.hedgehog[0]), 49 - SIZE.hedgehog[1]));
+      if (!wet && !night && weather !== "fog") {
+        for (let k = 0; k < (gardenW >= 120 ? 2 : 1); k++) {
+          const name = k ? "butterfly-b" : "butterfly-a";
+          const [bw, bh] = SIZE[name];
+          const from = freeX(30), span = 24 + Math.floor(rnd() * 30);
+          back.push(this.box(from, 26, span + bw, 18).child(
+            div().absolute().top(0).left(0).w(bw * S).h(18 * S).loop("left", { from: 0, to: span * S, period: 5200 + k * 1900 })
+              .child(image(this.pic(name)).absolute().left(0).w(bw * S).h(bh * S)
+                .loop("top", { from: 2 * S, to: (14 - k * 4) * S, period: 2300 + k * 700 }))));
+        }
+      }
       back.push(this.img(lit ? "street-lamp-on" : "street-lamp", g1 - 12, 47 - SIZE["street-lamp"][1]));
       if (lit) glows.push(this.img("glow-pool", g1 - 24, 44));
       // Birds on the fence: pecking by day, asleep at night.
       const birds = Math.min(3, Math.floor(gardenW / 50));
       for (let k = 0; k < birds; k++) {
         const bx = g0 + 10 + Math.floor(rnd() * (gardenW - 24));
+        if (catX !== null && !wet && Math.abs(bx - catX) < 16) continue; // not on the cat
         back.push(this.img(dark >= 0.75 ? "bird-sleep" : "bird-sit", bx, WALL_H - 11 - SIZE["bird-sit"][1] + 2));
       }
       if (dark < 0.75 && !FALLING.has(weather)) {

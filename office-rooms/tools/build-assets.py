@@ -862,6 +862,83 @@ def grass_path():
     return sprite(["".join(r) for r in g], {"g": "#8fc47a", "G": "#76ad62", "s": "#cfcabd"}, outline=False)
 
 
+def tulips(color):
+    """A row of three tulips."""
+    g = ["f.f..f.f..f.f", "fff..fff..fff", "fff..fff..fff", ".s....s....s.", "ls...ls.l..s.", ".sl...sl..ls.", ".s....s....s."]
+    return sprite(g, {"f": color, "s": "#4f9a50", "l": "#6cbf6a"})
+
+
+def sunflower():
+    g = [".pppp.", "ppbbpp", "pbbbbp", "pbbbbp", "ppbbpp", ".pppp.", "..s...", "..s.l.", ".lsll.", "..s...",
+         "..s...", "ll s..".replace(" ", "s"), "..s...", "..s...", "..s..."]
+    return sprite(g, {"p": "#ffd030", "b": "#7a4a20", "s": "#4f9a50", "l": "#6cbf6a"})
+
+
+def daisies():
+    g = [".w...w....w.", "wyw.wyw..wyw", ".w...w....w.", ".s.l.s..l.s.", "lsllls.llls."]
+    return sprite(g, {"w": "#ffffff", "y": "#ffd36a", "s": "#4f9a50", "l": "#6cbf6a"})
+
+
+DOG = {"d": "#c8924a", "D": "#a0703a", "k": "#3b2a2a", "w": "#f2e2c8", "n": "#2b2020", "r": "#e05050"}
+
+
+def dog(frame):
+    """A dog sitting on the grass, wagging ("a"/"b"), or asleep ("sleep")."""
+    if frame == "sleep":
+        g = ["..........dd..", ".ddddddddDdkd.", "dddddddddddddn", "dDDddddddddww.", ".dd.dd..dd...."]
+        return sprite(g, DOG)
+    g = ["......dddd...", ".....dddkdd..", ".....Ddddddddn", ".....DD.dddww.", "......dddd...",
+         "......dddd...", "....ddddddd..", "...dddddddd..", "...ddddddwd..", "...dd.dd.ww.."]
+    g = [list(r.ljust(14, ".")) for r in g]
+    for x, y in (((2, 5), (2, 6)) if frame == "a" else ((1, 4), (2, 5))):
+        g[y][x] = "D"
+    g[6][3] = "D"
+    return sprite(["".join(r) for r in g], DOG)
+
+
+def doghouse(with_dog):
+    g = ["......rr......", "....rrrrrr....", "..rrrrrrrrrr..", "rrrrrrrrrrrrrr", ".wwwwwwwwwwww.", ".wwwwkkkkwwww.",
+         ".wwwkkkkkkwww.", ".wwwkkkkkkwww.", ".wwwkkkkkkwww.", ".wwwkkkkkkwww.", ".WWWkkkkkkWWW."]
+    if with_dog:
+        g[7] = ".wwwkddddkwww."
+        g[8] = ".wwwdkddkdwww."
+        g[9] = ".wwwddnnddwww."
+    return sprite(g, {"r": "#c4504a", "w": "#d8b07a", "W": "#b89060", "k": "#3b2a2a", "d": "#c8924a", "n": "#2b2020"})
+
+
+CAT = {"c": "#5a5a66", "C": "#44444e", "e": "#9be070", "p": "#f0a0b0", "k": "#2b2020"}
+
+
+def cat(frame):
+    """A cat sitting on the fence, its tail swinging ("a"/"b"), or curled up asleep."""
+    if frame == "sleep":
+        g = ["..cccccc..", ".cccccccc.", "cc.ccccccc", "cCCCCCCCcc"]
+        return sprite(g, CAT)
+    g = ["c...c.", "cccccc", "cekcek", ".cccc.", ".cccc.", "cccccc", "cccccc", ".c..c."]
+    tail = [("c.", 4), (".c", 5), ("c.", 6)] if frame == "a" else [(".c", 4), ("c.", 5), (".c", 6)]
+    g = [r + "." * 2 for r in g]
+    for t, y in tail:
+        g[y] = g[y][:6] + t
+    return sprite(g, CAT)
+
+
+def rabbit(frame):
+    g = ["w.w...", "w.w...", "wwww..", "wkww..", "wwwwww", ".wwwwW", ".wwwww", ".w..w."]
+    if frame == "b":
+        g = ["......", "w.w...", "wwww..", "wkww..", "wwwwww", ".wwwwW", ".wwwww", ".w..w."]
+    return sprite(g, {"w": "#f4efe6", "W": "#ffffff", "k": "#2b2020"})
+
+
+def hedgehog():
+    g = ["..bBbBb..", ".BbBbBbB.", "bBbBbBbBff", "BbBbBbBfkf", ".f..f..fff"]
+    return sprite(g, {"b": "#6a5040", "B": "#4a3628", "f": "#c8a080", "k": "#2b2020"})
+
+
+def butterfly(frame, color):
+    g = ["w.w", "wkw", "w.w"] if frame == "a" else [".k.", "wkw", "..."]
+    return sprite(g, {"w": color, "k": "#3b2a2a"}, outline=False)
+
+
 def bird(frame):
     """A little bird. "up"/"down": flying, seen head on, wings up or down (it looks
     the same either way it flies); "sit"/"peck": on the fence."""
@@ -952,6 +1029,20 @@ def main():
     save_still("bush-pink", bush("#f08aa8"), sizes)
     save_still("bush-yellow", bush("#ffd36a"), sizes)
     save_still("fence", fence(), sizes)
+    for name, color in (("red", "#e8504a"), ("yellow", "#ffd036"), ("purple", "#a070e0"), ("pink", "#f48ab8")):
+        save_still(f"tulips-{name}", tulips(color), sizes)
+    save_still("sunflower", sunflower(), sizes)
+    save_still("daisies", daisies(), sizes)
+    save_anim("dog", [dog("a"), dog("b")], 220, sizes)
+    save_still("dog-sleep", dog("sleep"), sizes)
+    save_still("doghouse", doghouse(False), sizes)
+    save_still("doghouse-dog", doghouse(True), sizes)
+    save_anim("cat", [cat("a"), cat("a"), cat("b"), cat("b")], 500, sizes)
+    save_still("cat-sleep", cat("sleep"), sizes)
+    save_anim("rabbit", [rabbit("a"), rabbit("a"), rabbit("a"), rabbit("b"), rabbit("a"), rabbit("b")], 260, sizes)
+    save_still("hedgehog", hedgehog(), sizes)
+    save_anim("butterfly-a", [butterfly("a", "#ffd036"), butterfly("b", "#ffd036")], 140, sizes)
+    save_anim("butterfly-b", [butterfly("a", "#f48ab8"), butterfly("b", "#f48ab8")], 160, sizes)
     save_still("grass-path", grass_path(), sizes)
     save_anim("bird-fly", [bird("up"), bird("down")], 160, sizes)
     save_anim("bird-sit", [bird("sit"), bird("sit"), bird("sit"), bird("peck"), bird("sit"), bird("peck")], 300, sizes)
