@@ -225,7 +225,8 @@ def floor_corridor():
 
 
 def picture(kind):
-    """A small framed picture (18x13): a landscape, a sunset, shapes or a cat."""
+    """A small framed picture (18x13): hills, a sunset, shapes, a cat, a mountain, a
+    planet, a flower, a wave, a heart or stripes."""
     w, h = 16, 11
     g = [["." for _ in range(w)] for _ in range(h)]
     for y in range(h):
@@ -248,6 +249,49 @@ def picture(kind):
                     g[y][x] = "y"
                 if 9 <= x <= 13 and 2 <= y <= 8 and x - 9 <= (y - 2):
                     g[y][x] = "r"
+            elif kind == "mountain":
+                g[y][x] = "s"
+                peak = 7 - abs(x - 7)  # height of the slope at x
+                if y >= 9 - peak:
+                    g[y][x] = "c" if y <= 9 - peak + 1 and peak > 4 else "m"
+                if y >= 9:
+                    g[y][x] = "g"
+            elif kind == "planet":
+                g[y][x] = "n"
+                if (x * 7 + y * 3) % 17 == 0:
+                    g[y][x] = "c"
+                if (x - 8) ** 2 + (y - 5) ** 2 < 10:
+                    g[y][x] = "o"
+                if y == 5 and 2 <= x <= 14 and not (6 <= x <= 10):
+                    g[y][x] = "y"
+                if y == 6 and x in (3, 13):
+                    g[y][x] = "y"
+            elif kind == "flower":
+                g[y][x] = "b"
+                if x == 8 and y >= 5:
+                    g[y][x] = "g"
+                if (x, y) in ((9, 8), (10, 7)):
+                    g[y][x] = "G"
+                if (x - 8) ** 2 + (y - 3) ** 2 < 8:
+                    g[y][x] = "p"
+                if (x - 8) ** 2 + (y - 3) ** 2 < 2:
+                    g[y][x] = "y"
+            elif kind == "wave":
+                g[y][x] = "s" if y < 4 else "w"
+                crest = 4 + round(2 * __import__("math").sin(x / 2.5))
+                if y == crest or (y == crest + 1 and x % 3 == 0):
+                    g[y][x] = "c"
+                if y > crest + 1:
+                    g[y][x] = "W" if (x + y) % 5 == 0 else "w"
+            elif kind == "heart":
+                g[y][x] = "h"
+                heart = ["................", "....rr....rr....", "...rrrr..rrrr...", "...rrrrrrrrrr...",
+                         "...rrrrrrrrrr...", "....rrrrrrrr....", ".....rrrrrr.....", "......rrrr......",
+                         ".......rr.......", "................", "................"]
+                if heart[y][x] != ".":
+                    g[y][x] = heart[y][x]
+            elif kind == "stripes":
+                g[y][x] = "oyrwg"[((x + y) // 3) % 5]
             else:  # a cat
                 g[y][x] = "B"
                 cat = ["................", "......k...k.....", "......kk.kk.....", "......kkkkk.....",
@@ -258,7 +302,8 @@ def picture(kind):
     rows = ["F" * (w + 2)] + ["F" + "".join(r) + "F" for r in g] + ["F" * (w + 2)]
     return sprite(rows, {"F": "#8a6040", "s": "#bfe4f6", "g": "#7cc46e", "G": "#5a9a58", "c": "#ffffff",
                          "o": "#f6a05a", "p": "#e86a8a", "y": "#ffd36a", "w": "#4a6aa0", "W": "#6a8ac0",
-                         "b": "#f4efe4", "r": "#e0504a", "B": "#f2dcc0", "k": "#4a4040"})
+                         "b": "#f4efe4", "r": "#e0504a", "B": "#f2dcc0", "k": "#4a4040",
+                         "m": "#8a94a6", "n": "#22284a", "h": "#ffd6e2"})
 
 
 def pendant(lit):
@@ -547,7 +592,7 @@ def main():
     save_still("vending-machine", vending_machine(), sizes)
     save_still("pod", pod(False), sizes)
     save_still("pod-glass", pod(True), sizes)
-    for kind in ("hills", "sunset", "shapes", "cat"):
+    for kind in ("hills", "sunset", "shapes", "cat", "mountain", "planet", "flower", "wave", "heart", "stripes"):
         save_still(f"picture-{kind}", picture(kind), sizes)
     save_still("pendant", pendant(False), sizes)
     save_still("pendant-on", pendant(True), sizes)

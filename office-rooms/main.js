@@ -34,7 +34,10 @@ const SPEED = 5 / 120;    // walking, u per ms
 const TRIP_MS = 3000;     // no trip takes longer: farther ones go faster,
 const RUN_FROM = 1.6;     // and from this many times walking speed, they run
 const PERSON = [26, 28];
-const PICTURES = ["picture-hills", "picture-sunset", "picture-shapes", "picture-cat"];
+const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flower", "wave", "heart", "stripes"]
+  .map((k) => `picture-${k}`);
+const MONO = "Geist Mono";   // Herdr's own monospace font, for the boards
+const BREAK_MS = 12000;      // how often someone on a break may get up for something else
 const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
 
 // The waiting room's stations, added as more agents are idle, in an order picked
@@ -208,6 +211,10 @@ export default class OfficeRooms extends View {
       [order[i], order[j]] = [order[j], order[i]];
     }
     this.order = order;
+    this.picFrom = Math.floor(Math.random() * PICTURES.length); // which picture hangs where
+    // On a break, now and then someone gets up and goes to a free place at
+    // another station: from the sofa to the coffee machine, and so on.
+    cx.timer.every(BREAK_MS, (cx) => this.wander(cx));
     this.doorOpen = props()?.demo?.doorOpen === true ? "local" : null; // whose door is open; the demo can open ours
     // Follow the sun: look again every minute, and redraw when the light changed.
     this.dark = darkness();
@@ -293,7 +300,8 @@ export default class OfficeRooms extends View {
     const waitX = lobbyX + LOBBY_W + DIVIDER;
     const stations = [];
     let sx = waitX + 8, places = 0;
-    for (let k = 0; places < seats; k++) {
+    // One place more than needed, so someone on a break can go somewhere else.
+    for (let k = 0; places < seats + 1; k++) {
       const kind = this.order[k % this.order.length];
       const st = STATIONS[kind];
       stations.push({ kind, x: sx, first: places, count: st.slots.length });
@@ -369,6 +377,28 @@ export default class OfficeRooms extends View {
     cx.notify();
   }
 
+  // Someone on a break goes to a free place at another station, if there is one.
+  wander(cx) {
+    const info = this.breakInfo;
+    if (!info || Math.random() < 0.4) return;
+    const resting = Object.keys(this.seat).filter((k) => this.spot[k] === "couch" && !this.trip[k]);
+    if (!resting.length) return;
+    const addr = resting[Math.floor(Math.random() * resting.length)];
+    const from = this.seat[addr];
+    const taken = new Set(Object.values(this.seat));
+    // Not past one spare station, so the waiting room doesn't keep growing.
+    const limit = Math.min(info.places, resting.length + 2);
+    const options = [];
+    for (let i = 0; i < limit; i++) if (!taken.has(i) && info.kindOf(i) !== info.kindOf(from)) options.push(i);
+    if (!options.length) return;
+    const to = options[Math.floor(Math.random() * options.length)];
+    const a = info.posOf(from), b = info.posOf(to);
+    this.seat[addr] = to;
+    const pts = [{ x: a.x, y: CORRIDOR_Y }, { x: b.x, y: CORRIDOR_Y }, { x: b.x, y: b.y + 4 }, b];
+    this.trip[addr] = { to: "couch", pts, i: -1, target: a, dur: 1, speed: SPEED, run: false };
+    this.step(addr, cx);
+  }
+
   render(cx) {
     const { width: W, height: H } = this.size;
     const { list, rooms, free, machines } = this.plan();
@@ -409,6 +439,11 @@ export default class OfficeRooms extends View {
       return { st, x: st.x + def.slots[Math.min(i - st.first, def.slots.length - 1)], y };
     };
     const seatAt = (i) => { const o = slotOf(i); return { x: o.x, y: o.y }; };
+    this.breakInfo = {
+      places: lay.stations.reduce((n, t) => n + t.count, 0),
+      kindOf: (i) => slotOf(i).st.kind,
+      posOf: seatAt,
+    };
     const deskAt = (addr) => ({ x: deskOf[addr].cx - PERSON[0] / 2, y: SEAT_Y });
 
     // Who goes where: idle to the couch, everyone else to their desk.
@@ -480,6 +515,26 @@ export default class OfficeRooms extends View {
         div().px(1.5 * S).text_size(textSize).font_semibold().text_color("#4a3a30").whitespace_nowrap().truncate().child(text),
       ]);
 
+    // Windows between the desks (one in a single-desk room), a lamp and a picture
+    // above. Every room gets the next picture, so neighbors differ.
+    let picN = this.picFrom;
+    const decorate = (r) => {
+      const n = r.agents.length;
+      const spots = n > 1 ? Array.from({ length: n - 1 }, (_, i) => r.x + 6 + (i + 1) * SLOT - 11) : [r.x + r.w - 26];
+      for (const x of spots) back.push(this.img(windowPic, x, 6));
+      const narrow = r.w < 70;
+      lamps.push({ x: r.x + r.w / 2 + (narrow ? 5 : 0) });
+      back.push(this.img(PICTURES[picN++ % PICTURES.length], narrow ? r.x + 2 : r.x + Math.round(r.w / 4) - 9, -TOP_BAND + 1));
+    };
+    // A dot-matrix board: amber light on black, the lines given.
+    const board = (big, small) => div().flex().flex_col().items_center().min_w(DOOR_W * S).px(2 * S).py(S)
+      .bg("#121418").border_2().border_color("#6a707c").rounded(S).font_family(MONO)
+      .children([
+        ...(big === null ? [] : [div().text_size(textSize + 6).line_height(`${textSize + 7}px`).font_bold().text_color("#ffb84a").child(big)]),
+        small.line_height(`${Math.max(9, textSize - 2) + 2}px`).text_size(Math.max(9, textSize - 2)).font_semibold()
+          .text_color(big === null ? "#ffb84a" : "#ff9a3c").whitespace_nowrap(),
+      ]);
+
     // A small sticker on the desk's front with who provides the agent's model.
     const providerTag = (a, cxU) => {
       const name = providerOf(a);
@@ -494,17 +549,11 @@ export default class OfficeRooms extends View {
       const name = r.space.name;
       over.push(plate(r.x + 4, r.w - 8, name, r.color, r.space.machine ? `${name} on ${r.space.machine}` : name,
         () => run("space.select", { id: r.space.id })));
-      if (r.w >= 70) back.push(this.img(windowPic, r.x + r.w - 30, 6));
+      decorate(r);
       // The wall to the next room, down to the corridor.
       divider(r.x + r.w);
 
       const chairName = `chair-${MARK_KEYS.find((k) => MARK[k] === r.color) ?? "plain"}`;
-      // A lamp over the room and, in the wider ones, a picture on the wall.
-      lamps.push({ x: r.x + r.w / 2 });
-      if (r.agents.length >= 2) {
-        const pic = PICTURES[hashOf(r.space.id) % PICTURES.length];
-        back.push(this.img(pic, r.x + Math.round(r.w / 4) - 9, -TOP_BAND + 1));
-      }
       // (The other building's rooms are drawn with it, below.)
       r.agents.forEach((a) => {
         const d = deskOf[a.address];
@@ -564,13 +613,10 @@ export default class OfficeRooms extends View {
     // door under a sign with how many there are.
     wall(lay.lobbyX, LOBBY_W, "#f3ead8", "#e2d4b8", "#a08a6a");
     divider(lay.lobbyX + LOBBY_W);
+    // The board turns over by itself: the count, then the free rooms' names.
+    const words = free.length ? [free.length === 1 ? "FREE ROOM" : "FREE ROOMS", ...free.map((f) => f.name.toUpperCase())] : ["ALL BUSY"];
     door("local", lay.lobbyX, free,
-      div().flex().flex_col().items_center().min_w(DOOR_W * S).px(1.5 * S).py(S).bg("#2f6a4a").border_1().border_color(OUTLINE).rounded(S)
-        .children([
-          div().text_size(textSize + 6).line_height(`${textSize + 7}px`).font_bold().text_color("#ffe9a0").child(String(free.length)),
-          div().text_size(Math.max(9, textSize - 2)).line_height(`${Math.max(9, textSize - 2) + 2}px`).font_semibold().text_color("#ffffff").whitespace_nowrap()
-            .child(free.length === 1 ? "free room" : "free rooms"),
-        ]),
+      board(String(free.length).padStart(2, "0"), div().max_w((LOBBY_W + WALL_W - 6) * S).truncate().frames(words, 1800)),
       free.length ? `Free rooms: ${free.map((f) => f.name).join(", ")}` : "Every space has agents");
 
     // The other machines' offices, each behind a brick wall where this one ends, in
@@ -585,12 +631,8 @@ export default class OfficeRooms extends View {
       wall(b.hall, LOBBY_W, st.hall, mix(st.hall, "#000000", 0.08), st.trim);
       divider(b.hall + LOBBY_W);
       door(`m-${b.name}`, b.hall, b.free,
-        div().flex().items_center().gap(S).px(2 * S).h(8 * S).bg("#2f3542").border_1().border_color(OUTLINE).rounded(S)
-          .children([
-            div().text_size(textSize).font_semibold().text_color("#ffe9a0").whitespace_nowrap().child(b.name),
-            ...(b.free.length ? [div().flex_none().px(S).rounded(3 * S).bg("#2f6a4a")
-              .text_size(Math.max(9, textSize - 2)).font_semibold().text_color("#ffffff").child(String(b.free.length))] : []),
-          ]),
+        board(null, div().max_w((LOBBY_W + WALL_W - 6) * S).truncate()
+          .frames(b.free.length ? [b.name.toUpperCase(), `${b.free.length} FREE`] : [b.name.toUpperCase()], 2200)),
         `${b.name}: ${b.free.length} free room${b.free.length === 1 ? "" : "s"}`);
       if (!b.rooms.length) {
         // Nobody's at work there: the lights are off.
@@ -609,8 +651,7 @@ export default class OfficeRooms extends View {
       for (const r of b.rooms) {
         wall(r.x, r.w, st.wall(r.color), st.wain(r.color), st.trim);
         divider(r.x + r.w);
-        lamps.push({ x: r.x + r.w / 2 });
-        if (r.w >= 70) back.push(this.img(windowPic, r.x + r.w - 30, 6));
+        decorate(r);
         const name = r.space.name;
         over.push(plate(r.x + 4, r.w - 8, name, r.color, `${name} on ${b.name}`, null, 3));
         const chairName = `chair-${MARK_KEYS.find((k) => MARK[k] === r.color) ?? "plain"}`;
@@ -633,7 +674,14 @@ export default class OfficeRooms extends View {
     // The waiting room.
     wall(lay.waitX, waitW, "#e4efdc", "#d2e2c6", "#8a9a7a");
     lamps.push({ x: lay.waitX + Math.min(waitW / 2, 60) });
-    back.push(this.img("picture-cat", lay.waitX + Math.min(waitW / 2, 60) + 18, -TOP_BAND + 1));
+    back.push(this.img(PICTURES[picN++ % PICTURES.length], lay.waitX + Math.min(waitW / 2, 60) + 18, -TOP_BAND + 1));
+    // Windows along it, and a picture over every other one, short of the plate.
+    for (let x = lay.waitX + 20, k = 0; x + 22 < lay.waitX + waitW - 80; x += 70, k++) {
+      back.push(this.img(windowPic, x, 6));
+      if (k % 2 === 1 && Math.abs(x - (lay.waitX + Math.min(waitW / 2, 60))) > 40) {
+        back.push(this.img(PICTURES[picN++ % PICTURES.length], x + 2, -TOP_BAND + 1));
+      }
+    }
     // Its plate at the far end, by the plant, clear of the stations and the Zs.
     const waitPlateU = Math.ceil(("waiting room".length * textSize * 0.6 + 5 * S + 4) / S);
     over.push(plate(Math.max(lay.waitX + 4, lay.waitX + waitW - 6 - waitPlateU), 40, "waiting room", "#8fb39a"));
@@ -693,7 +741,9 @@ export default class OfficeRooms extends View {
       // at a desk, any desk pose and the way out; on the couch, the way back.
       const remote = deskOf[a.address].room.remote;
       const headed = this.trip[a.address]?.to === "couch" ? ["chat", "sleep", "sip", "munch"] : [];
-      const next = remote ? ["idle", "wave"] : this.spot[a.address] === "couch" && !this.trip[a.address] ? ["walk", "run", "idle"]
+      // On a break they may go to another station any time: all its poses too.
+      const next = remote ? ["idle", "wave"] : this.spot[a.address] === "couch" && !this.trip[a.address]
+        ? ["walk", "run", "idle", "chat", "sleep", "sip", "munch"]
         : ["idle", "wave", "cheer", "walk", "run", ...headed];
       for (const anim of next) preload.add(`${who}-${anim}`);
       const trip = this.trip[a.address];

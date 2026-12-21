@@ -10,11 +10,12 @@ the space's color, with a desk per agent.
   room, with a tag in their space's color. It grows with them: a sofa (where
   they chat, or doze when alone), a coffee machine, a snack machine and a nap
   nook with curtains turn up as needed, in a different order each time the office
-  opens. When they have work again, they walk back. No trip takes more than 3
+  opens, with one place to spare: now and then someone gets up and goes to a
+  free place at another station. When they have work again, they walk back. No trip takes more than 3
   seconds: from far rooms they run.
 - Spaces without agents are free rooms behind a door in a hall between the
-  rooms and the waiting room; the sign over it says how many. Click the door
-  for a key to each.
+  rooms and the waiting room; a dot-matrix board over it shows how many and
+  turns over through their names. Click the door for a key to each.
 - Behind a brick wall where this office ends, each other Herdr machine has an
   office of its own, each in a different style (floor, desks, screens, walls):
   a hall with the machine's name and its own free rooms' door, then a room per
