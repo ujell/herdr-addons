@@ -29,8 +29,10 @@ the space's color, with a desk per agent.
   gone home, and with nobody at work the lights are off over an empty desk.
   When the machine can't be reached, its whole office is dark and its board
   says OFFLINE.
-- With a location set, the office follows the sun: at dusk the windows show a
-  sunset, at night stars, and the lamps come on.
+- With a location set, the office follows the sun and the weather: at dusk the
+  windows show a sunset, at night stars, and the lamps come on; clouds, rain,
+  snow, fog or a storm show in the windows and the garden, and on a clear day
+  the sun.
 
 Hover a person for their space, title and status; click them or their desk to
 open their tab. Click a room's nameplate, or a key behind the door, to show
@@ -123,9 +125,13 @@ model), `llama`, `mistral`, `nemotron`, `nuextract`, `glm`.
 
 To follow the sun, give the block a `location` prop with your latitude and
 longitude in degrees (north and east positive). The sun's position is computed
-in the mod from the clock; nothing is looked up online. Without it the office
-stays in daylight. A `sky` prop of `"day"`, `"dusk"` or `"night"` fixes the
-light instead.
+in the mod from the clock. The weather is asked of
+[Open-Meteo](https://open-meteo.com) for that latitude and longitude every half
+hour; that's the only thing the mod sends anywhere. Without a location the
+office stays in clear daylight. A `sky` prop of `"day"`, `"dusk"` or `"night"`
+fixes the light instead, and a `weather` prop of `"clear"`, `"clouds"`,
+`"rain"`, `"snow"`, `"fog"` or `"storm"` fixes the weather (and asks nothing
+online).
 
 ```json
 "props": { "location": { "lat": 48.1, "lon": 11.6 } }
@@ -174,5 +180,5 @@ Then watch the strip: a room appears for each space with agents; leave an agent
 idle and it walks to the waiting room; give it work and it walks back. Set
 `"sky": "night"` to see the lamps without waiting for the evening. Tested
 on macOS only, with agents on one other machine for the annex. The mod uses
-only Herdr's own API and its own files, with no paths or commands of its own,
+only Herdr's own API, its own files and Open-Meteo, with no paths or commands of its own,
 so nothing should differ on Windows or Linux, but it wasn't tried there.

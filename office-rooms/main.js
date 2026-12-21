@@ -206,6 +206,18 @@ function darkness() {
   return Math.min(1, Math.max(0, (4 - sunElevation(lat, lon, new Date())) / 10));
 }
 
+// WMO weather codes (Open-Meteo) to what the windows and the garden show.
+const WEATHERS = ["clear", "clouds", "rain", "snow", "fog", "storm"];
+const FALLING = new Set(["rain", "snow", "storm"]);
+function weatherKind(code) {
+  if (code >= 95) return "storm";
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "snow";
+  if (code >= 51) return "rain";
+  if (code === 45 || code === 48) return "fog";
+  if (code >= 2) return "clouds";
+  return "clear";
+}
+
 // The sky over the garden: day, a sunset, then night.
 const skyAt = (dark) => (dark < 0.5 ? mix("#cfe8f4", "#f0a888", dark * 2) : mix("#f0a888", "#1e2747", dark * 2 - 1));
 
@@ -238,6 +250,23 @@ export default class OfficeRooms extends View {
     this.doorOpen = props()?.demo?.doorOpen === true ? "local" : null; // whose door is open; the demo can open ours
     // Follow the sun: look again every minute, and redraw when the light changed.
     this.dark = darkness();
+    // The weather: fixed by the "weather" prop, else Open-Meteo's for the location
+    // (asked every half hour), else clear.
+    const fixedWeather = props()?.weather;
+    this.weather = WEATHERS.includes(fixedWeather) ? fixedWeather : "clear";
+    const p = props() ?? {};
+    const lat = Number(p.location?.lat), lon = Number(p.location?.lon);
+    if (!WEATHERS.includes(fixedWeather) && Number.isFinite(lat) && Number.isFinite(lon)) {
+      const ask = (cx) => cx.spawn(async (cx) => {
+        try {
+          const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code`);
+          const kind = weatherKind((await r.json()).current?.weather_code ?? 0);
+          if (kind !== this.weather) { this.weather = kind; cx.notify(); }
+        } catch { /* Keep the last weather. */ }
+      });
+      ask(cx);
+      cx.timer.every(30 * 60 * 1000, ask);
+    }
     // How long each agent's session has run, for the clutter on its desk.
     this.seen = { ...(shared(SEEN) ?? {}) };
     this.clutterKey = "";
@@ -278,7 +307,8 @@ export default class OfficeRooms extends View {
 
   // Pictures are 4x or 6x: one art pixel is S logical px, 2S physical on a 2x display.
   pic(name) {
-    const live = name.startsWith("c-") || LIVE.has(name);
+    const live = name.startsWith("c-") || LIVE.has(name) || name === "rain" || name === "snow"
+      || (name.startsWith("window-") && FALLING.has(name.split("-")[2]));
     return `mods/office-rooms/assets/${name}@${this.S * 2}x.${live ? "webp" : "png"}`;
   }
 
@@ -490,7 +520,8 @@ export default class OfficeRooms extends View {
     // Evening and night: darker, the sky in the windows changes and the lamps come on.
     const dark = (this.dark = darkness());
     const lit = dark >= 0.4;
-    const windowPic = dark >= 0.75 ? "window-night" : dark >= 0.3 ? "window-dusk" : "window";
+    const weather = this.weather ?? "clear";
+    const windowPic = `window-${dark >= 0.75 ? "night" : dark >= 0.3 ? "dusk" : "day"}-${weather}`;
     const glows = [];
 
     // Desks and waiting room places, in u.
@@ -812,7 +843,31 @@ export default class OfficeRooms extends View {
     if (gardenW) {
       const sceneTop = -Math.ceil(this.oy / S);
       const g0 = gardenX, g1 = gardenX + gardenW;
-      back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(this.oy + (WALL_H - 2) * S).bg(skyAt(dark)));
+      const overcast = weather !== "clear";
+      const skyH = this.oy + (WALL_H - 2) * S;
+      back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(skyH)
+        .bg(overcast ? mix(skyAt(dark), dark >= 0.75 ? "#20242e" : "#a8b0b8", 0.6) : skyAt(dark)));
+      // Clear: the sun by day, the moon and stars at night.
+      const skyTop = Math.min(-TOP_BAND + 2, -Math.floor(this.oy / S) + 3);
+      if (!overcast && dark < 0.75) back.push(this.img("sun", g1 - 30, skyTop + (dark >= 0.3 ? 12 : 0)));
+      if (!overcast && dark >= 0.75) {
+        back.push(this.img("moon", g1 - 30, skyTop));
+        let st = this.picFrom * 31 + 7;
+        for (let k = 0; k < Math.floor(gardenW / 25); k++) {
+          st = (st * 1103515245 + 12345) >>> 0;
+          back.push(this.img("star", g0 + 4 + (st % (gardenW - 40)), skyTop + ((st >>> 8) % 14)));
+        }
+      }
+      // Clouds drift across, and back.
+      if (weather !== "clear" && weather !== "fog") {
+        const cloud = weather === "clouds" && dark < 0.75 ? "cloud" : "cloud-dark";
+        const [cw, ch] = SIZE[cloud];
+        for (let k = 0; k < Math.max(1, Math.floor(gardenW / 70)); k++) {
+          back.push(this.box(g0, skyTop + (k % 2) * 6, gardenW, ch).overflow_hidden().child(
+            image(this.pic(cloud)).absolute().top(0).w(cw * S).h(ch * S)
+              .loop("left", { from: ((k * 53) % Math.max(1, gardenW - cw)) * S, to: Math.max(0, gardenW - cw - (k * 37) % 30) * S, period: 40000 + k * 13000 })));
+        }
+      }
       back.push(this.box(g0, WALL_H - 2, gardenW, ROOM_FLOOR - WALL_H + 2).bg(mix("#8fc47a", "#3d5a44", dark)));
       back.push(tiles("grass-path", g0, ROOM_FLOOR, gardenW, blockU - ROOM_FLOOR - sceneTop + 2));
       back.push(tiles("fence", g0, WALL_H - 11, gardenW, SIZE.fence[1]));
@@ -844,7 +899,7 @@ export default class OfficeRooms extends View {
         const bx = g0 + 10 + Math.floor(rnd() * (gardenW - 24));
         back.push(this.img(dark >= 0.75 ? "bird-sleep" : "bird-sit", bx, WALL_H - 11 - SIZE["bird-sit"][1] + 2));
       }
-      if (dark < 0.75) {
+      if (dark < 0.75 && !FALLING.has(weather)) {
         // Flying ones cross the garden and back, bobbing as they flap.
         for (let k = 0; k < Math.min(2, birds); k++) {
           const [bw, bh] = SIZE["bird-fly"];
@@ -856,6 +911,12 @@ export default class OfficeRooms extends View {
                 .loop("top", { from: 0, to: 4 * S, period: 1300 + k * 400 }))));
         }
       }
+      // Rain or snow falling over all of it; fog in front.
+      if (FALLING.has(weather)) {
+        back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(this.oy + ROOM_FLOOR * S).overflow_hidden()
+          .child(tiles(weather === "snow" ? "snow" : "rain", 0, -Math.ceil(this.oy / S), gardenW, ROOM_FLOOR + Math.ceil(this.oy / S))));
+      }
+      if (weather === "fog") back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(H).bg(dark >= 0.75 ? "#3a404c80" : "#eef0f2a0"));
       // Outside, night is darker than in the lit offices.
       if (dark > 0) back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(H)
         .bg(`#0c1030${Math.round(dark * 0.35 * 255).toString(16).padStart(2, "0")}`));

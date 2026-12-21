@@ -141,27 +141,113 @@ WINDOW_SKIES = {
 }
 
 
-def window(when="day"):
-    """A window with the sky of the time of day; at night, a moon and stars."""
-    top, low = WINDOW_SKIES[when]
+OVERCAST = {
+    "day": ("#b4c0ca", "#c6cfd6"),
+    "dusk": ("#a8949a", "#bca8a4"),
+    "night": ("#262c3c", "#2e3446"),
+}
+WEATHERS = ("clear", "clouds", "rain", "snow", "fog", "storm")
+WEATHER_FRAMES = {"rain": 4, "storm": 8, "snow": 6}
+
+
+def window(when="day", weather="clear", frame=0):
+    """A window with the sky of the time of day and the weather: by day a sun when
+    it's clear; at night a moon and stars; clouds, rain, snow, fog or a storm
+    (rain with a flash of lightning) in the panes. `frame`: of the falling rain
+    or snow."""
+    overcast = weather != "clear"
+    top, low = (OVERCAST if overcast else WINDOW_SKIES)[when]
+    flash = weather == "storm" and frame == 5
+    if flash:
+        top, low = "#e8eef8", "#f4f6fa"
     grid = ["b" * 20]
     for y in range(12):
         sky = "ssssssss" if y < 7 else "SSSSSSSS"
         grid.append("b" + sky + "bb" + sky + "b")
     grid += ["b" * 20, "p" * 20]
     grid = [list(r) for r in grid]
-    if when == "night":
-        for x, y in ((3, 2), (7, 5), (13, 3), (17, 7), (4, 9)):
-            grid[y][x] = "*"
-        for x, y in ((14, 6), (15, 6), (14, 7), (15, 7), (16, 7), (15, 8)):
-            grid[y][x] = "m"
-    elif when == "dusk":
-        for x in range(12, 18):
-            grid[11][x] = "u" if 13 <= x <= 16 else grid[11][x]
-        for x in range(13, 17):
-            grid[12][x] = "u"
-    return sprite(["".join(r) for r in grid], {"b": "#fffaf2", "s": top, "S": low, "p": "#e8d8bc",
-                                               "*": "#fff6c8", "m": "#f4ecc8", "u": "#ffd36a"})
+    panes = [x for x in range(1, 19) if x not in (9, 10)]
+
+    def put(x, y, c):
+        if x in panes and 1 <= y <= 12:
+            grid[y][x] = c
+
+    if weather == "clear":
+        if when == "night":
+            for x, y in ((3, 2), (7, 5), (13, 3), (17, 7), (4, 9)):
+                put(x, y, "*")
+            for x, y in ((14, 6), (15, 6), (14, 7), (15, 7), (16, 7), (15, 8)):
+                put(x, y, "m")
+        elif when == "dusk":
+            for x in range(12, 18):
+                if 13 <= x <= 16:
+                    put(x, 11, "u")
+            for x in range(13, 17):
+                put(x, 12, "u")
+        else:
+            # The sun, high in the right pane, with a ray or two.
+            for x, y in ((14, 2), (15, 2), (13, 3), (14, 3), (15, 3), (16, 3), (13, 4), (14, 4), (15, 4), (16, 4), (14, 5), (15, 5)):
+                put(x, y, "u")
+            for x, y in ((12, 2), (17, 2), (12, 6), (17, 6)):
+                put(x, y, "U")
+    if weather in ("clouds", "rain", "storm", "snow"):
+        # Clouds across the top of both panes.
+        for x, y in ((2, 2), (3, 2), (4, 2), (1, 3), (2, 3), (3, 3), (4, 3), (5, 3), (6, 3), (12, 3), (13, 3), (14, 3),
+                     (11, 4), (12, 4), (13, 4), (14, 4), (15, 4), (16, 4), (17, 4)):
+            put(x, y, "c")
+        if weather == "clouds":
+            for x, y in ((5, 7), (6, 7), (4, 8), (5, 8), (6, 8), (7, 8), (8, 8)):
+                put(x, y, "c")
+    if weather in ("rain", "storm"):
+        for i, (x, y0) in enumerate(((2, 5), (5, 8), (7, 4), (12, 7), (15, 5), (17, 9), (3, 11), (13, 11))):
+            y = 5 + (y0 + frame * 3) % 8
+            put(x, y, "r")
+            put(x, y + 1, "r")
+    if weather == "snow":
+        for i, (x, y0) in enumerate(((2, 0), (6, 3), (4, 6), (12, 1), (16, 4), (14, 7), (8, 2), (11, 5))):
+            y = 5 + (y0 + frame) % 8
+            put(x + (1 if (frame + i) % 3 == 0 else 0), y, "w")
+    if weather == "fog":
+        for y in (4, 5, 8, 9, 11):
+            for x in panes:
+                if (x + y) % 5:
+                    put(x, y, "f")
+    colors = {"b": "#fffaf2", "s": top, "S": low, "p": "#e8d8bc", "*": "#fff6c8", "m": "#f4ecc8", "u": "#ffd36a",
+              "U": "#ffe9a0", "c": "#5a6074" if when == "night" else "#f4f6f8", "r": "#8fa8d0" if when != "night" else "#7080a8",
+              "w": "#ffffff", "f": "#e2e6ea" if when != "night" else "#4a5060"}
+    return sprite(["".join(r) for r in grid], colors)
+
+
+def sky_thing(kind):
+    """The garden's sky: the sun, the moon, a star, a cloud (light or dark)."""
+    grids = {
+        "sun": ["...uu...", ".uuuuuu.", ".uuuuuu.", "uuuuuuuu", "uuuuuuuu", ".uuuuuu.", ".uuuuuu.", "...uu..."],
+        "moon": ["..mmm.", ".mm...", "mm....", "mm....", "mm....", ".mm...", "..mmm."],
+        "cloud": ["......cccc..........", "....cccccccc..ccc...", "..cccccccccccccccc..",
+                  ".cccccccccccccccccccc", "cccccccccccccccccccc", ".CCCCCCCCCCCCCCCCCC."],
+    }
+    colors = {"u": "#ffd36a", "m": "#f4ecc8", "c": "#f8f9fb", "C": "#dde2e8"}
+    if kind == "cloud-dark":
+        kind, colors = "cloud", {"c": "#8a92a2", "C": "#727a8a"}
+    if kind == "star":
+        return sprite([".s.", "sss", ".s."], {"s": "#fff6c8"}, outline=False)
+    return sprite(grids[kind], colors, outline=(kind != "cloud"))
+
+
+def falling(kind, frame, frames):
+    """A 16x16 tile of rain or snow, `frame` of `frames`: it falls one tile in a loop."""
+    im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    drops = ((1, 0), (6, 9), (11, 4), (14, 12), (4, 13), (9, 6))
+    step = 16 / frames
+    for i, (x, y0) in enumerate(drops):
+        y = int(y0 + frame * step) % 16
+        if kind == "rain":
+            for d in range(3):
+                im.putpixel((x, (y + d) % 16), (200, 216, 240, 200))
+        else:
+            xx = (x + (1 if (frame + i) % 4 < 2 else 0)) % 16
+            im.putpixel((xx, y), (255, 255, 255, 235))
+    return im
 
 
 def glow(w, h, shape):
@@ -846,9 +932,18 @@ def main():
         save_still(f"chair-{key}", chair_back(color), sizes)
     save_still("laptop-off", laptop(False), sizes)
     save_anim("laptop-on", [laptop(True), laptop(False)], 240, sizes)
-    save_still("window", window(), sizes)
-    save_still("window-dusk", window("dusk"), sizes)
-    save_still("window-night", window("night"), sizes)
+    for when in ("day", "dusk", "night"):
+        for weather in WEATHERS:
+            name = f"window-{when}-{weather}"
+            n = WEATHER_FRAMES.get(weather)
+            if n:
+                save_anim(name, [window(when, weather, f) for f in range(n)], 150 if weather != "snow" else 260, sizes)
+            else:
+                save_still(name, window(when, weather), sizes)
+    for kind in ("sun", "moon", "star", "cloud", "cloud-dark"):
+        save_still(kind, sky_thing(kind), sizes)
+    save_anim("rain", [falling("rain", f, 4) for f in range(4)], 90, sizes)
+    save_anim("snow", [falling("snow", f, 8) for f in range(8)], 220, sizes)
     save_still("glow-cone", glow(40, 36, "cone"), sizes)
     save_still("glow-pool", glow(30, 8, "pool"), sizes)
     save_still("tree", tree(), sizes)
