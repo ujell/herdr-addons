@@ -15,6 +15,10 @@ the space's color, with a desk per agent.
   seconds: from far rooms they run.
 - Spaces without agents are free rooms behind a door in a hall between the
   rooms and the waiting room; a dot-matrix board over it shows how many. Click the door for a key to each.
+- With few agents the office stays small: the waiting room takes a little of
+  the spare width, and the rest becomes a garden behind a brick wall, with
+  trees, bushes and flowers, a lamp, and birds on the fence and in the sky
+  (asleep at night). Too little room for one, and there's no garden.
 - Behind a brick wall where this office ends, each other Herdr machine has an
   office of its own, each in a different style (floor, desks, screens, walls):
   a hall with the machine's name and its own free rooms' door, then a room per

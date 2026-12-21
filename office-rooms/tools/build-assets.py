@@ -656,6 +656,89 @@ def floor_tiles(kind):
     return sprite(["".join(r) for r in g], colors, outline=False)
 
 
+# ---------------------------------------------------------------- the garden
+
+
+def tree():
+    grid = [
+        "....gggggg....", "..gggGggggg...", ".ggGggggGgggg.", "gggggGgggggGgg", "gGgggggggGgggg",
+        "ggggGgggggggGg", ".gggggGggGggg.", "..ggggggggggg.", "....ggggggg...", "......tt......",
+        "......tt......", "......tt......", "......tt......", "......tt......", ".....tTTt.....",
+    ]
+    return sprite(grid, {"g": "#6cbf6a", "G": "#4f9a50", "t": "#8a6040", "T": "#6e4a30"})
+
+
+def tree_big():
+    """A big round tree (26x30) that reaches above the fence."""
+    w, h = 26, 30
+    g = [["."] * w for _ in range(h)]
+    for y in range(20):
+        for x in range(w):
+            d = ((x - 12.5) / 12.5) ** 2 + ((y - 9.5) / 10) ** 2
+            if d < 1:
+                g[y][x] = "G" if (d > 0.7 and (x + y) % 3 == 0) or (x * 3 + y * 5) % 11 == 0 else "g"
+    for y in range(18, h):
+        for x in (11, 12, 13, 14):
+            if y < h - 1 or x in (10, 15) or True:
+                g[y][x] = "t" if x < 14 else "T"
+    for x in (9, 10, 15, 16):
+        g[h - 1][x] = "T"
+    return sprite(["".join(r) for r in g], {"g": "#6cbf6a", "G": "#4f9a50", "t": "#8a6040", "T": "#6e4a30"})
+
+
+def bush(flowers):
+    g = ["...gggggg...", ".gggGgggggg.", "ggGggggGgggg", "gggggGgggggg", ".gggggggGgg."]
+    g = [list(r) for r in g]
+    if flowers:
+        for x, y in ((3, 1), (7, 2), (10, 3), (5, 3), (2, 3)):
+            g[y][x] = "f"
+    return sprite(["".join(r) for r in g], {"g": "#5fb86a", "G": "#3f8a4a", "f": flowers or "#ffffff"})
+
+
+def fence():
+    """A 16x9 piece of white picket fence (no outline: it tiles)."""
+    g = []
+    for y in range(9):
+        row = ""
+        for x in range(16):
+            post = x % 4 in (1, 2) and (y > 0 or x % 4 == 1)
+            rail = y in (3, 6)
+            row += "w" if post or rail else "."
+        g.append(row)
+    g.append("".join("s" if x % 4 in (1, 2) else "." for x in range(16)))
+    return sprite(g, {"w": "#fbfaf6", "s": "#c8c2b4"}, outline=False)
+
+
+def grass_path():
+    """A 16x16 tile of stepping stones in the grass, where the corridor would be."""
+    g = [["g"] * 16 for _ in range(16)]
+    for (x0, y0) in ((1, 2), (9, 9)):
+        for y in range(y0, y0 + 5):
+            for x in range(x0, x0 + 6):
+                if not ((x in (x0, x0 + 5)) and (y in (y0, y0 + 4))):
+                    g[y][x] = "s"
+    for x, y in ((12, 3), (4, 12), (14, 14)):
+        g[y][x] = "G"
+    return sprite(["".join(r) for r in g], {"g": "#8fc47a", "G": "#76ad62", "s": "#cfcabd"}, outline=False)
+
+
+def bird(frame):
+    """A little bird. "up"/"down": flying, seen head on, wings up or down (it looks
+    the same either way it flies); "sit"/"peck": on the fence."""
+    grids = {
+        "up": ["k.....k", "kk...kk", ".kkbkk.", "...k..."],
+        "down": [".......", "...b...", ".kkkkk.", "k.....k"],
+        "sit": [".bb..", "bbbbo", "bbbb.", ".bb..", ".y.y."],
+        "peck": [".....", ".bbb.", "bbbbb", ".bbbo", ".y.y."],
+    }
+    return sprite(grids[frame], {"k": "#4a4040", "b": "#6a7aa8", "o": "#f2a03a", "y": "#f2a03a"})
+
+
+def street_lamp(lit):
+    grid = [".yyyy.", "yyyyyy", ".pppp.", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..",
+            "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", ".pppp."]
+    return sprite(grid, {"y": "#ffe9a0" if lit else "#d8dde4", "p": "#4a5262"})
+
 # ---------------------------------------------------------------- output
 
 
@@ -706,6 +789,19 @@ def main():
     save_still("window-dusk", window("dusk"), sizes)
     save_still("window-night", window("night"), sizes)
     save_still("glow-cone", glow(40, 36, "cone"), sizes)
+    save_still("glow-pool", glow(30, 8, "pool"), sizes)
+    save_still("tree", tree(), sizes)
+    save_still("tree-big", tree_big(), sizes)
+    save_still("bush", bush(None), sizes)
+    save_still("bush-pink", bush("#f08aa8"), sizes)
+    save_still("bush-yellow", bush("#ffd36a"), sizes)
+    save_still("fence", fence(), sizes)
+    save_still("grass-path", grass_path(), sizes)
+    save_anim("bird-fly", [bird("up"), bird("down")], 160, sizes)
+    save_anim("bird-sit", [bird("sit"), bird("sit"), bird("sit"), bird("peck"), bird("sit"), bird("peck")], 300, sizes)
+    save_still("bird-sleep", bird("sit"), sizes)
+    save_still("street-lamp", street_lamp(False), sizes)
+    save_still("street-lamp-on", street_lamp(True), sizes)
     save_still("plant", plant(), sizes)
     for kind in ("tall", "cactus", "flowers", "lamp"):
         save_still(f"pot-{kind}" if kind != "lamp" else "floor-lamp", floor_deco(kind), sizes)

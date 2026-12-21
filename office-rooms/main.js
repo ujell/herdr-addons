@@ -38,6 +38,9 @@ const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flo
   .map((k) => `picture-${k}`);
 const DECOS = ["clock", "shelf", "calendar", "cork", "hanging", "rocket"].map((k) => `deco-${k}`);
 const POTS = ["pot-tall", "pot-cactus", "pot-flowers", "floor-lamp", "plant"];
+const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit"]); // animated: .webp
+const WAIT_EXTRA = 60;       // room the waiting room gets beyond what it needs, before a garden
+const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
 const MONO = "Geist Mono";   // Herdr's own monospace font, for the boards
 const BREAK_MS = 12000;      // how often someone on a break may get up for something else
 const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
@@ -194,6 +197,9 @@ function darkness() {
   return Math.min(1, Math.max(0, (4 - sunElevation(lat, lon, new Date())) / 10));
 }
 
+// The sky over the garden: day, a sunset, then night.
+const skyAt = (dark) => (dark < 0.5 ? mix("#cfe8f4", "#f0a888", dark * 2) : mix("#f0a888", "#1e2747", dark * 2 - 1));
+
 // A color between a and b (#rrggbb), t from 0 to 1.
 function mix(a, b, t) {
   const n = (c, i) => parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16);
@@ -231,7 +237,7 @@ export default class OfficeRooms extends View {
 
   // Pictures are 4x or 6x: one art pixel is S logical px, 2S physical on a 2x display.
   pic(name) {
-    const live = name.startsWith("c-") || name === "laptop-on" || name === "monitor-on" || name === "tv-on";
+    const live = name.startsWith("c-") || LIVE.has(name);
     return `mods/office-rooms/assets/${name}@${this.S * 2}x.${live ? "webp" : "png"}`;
   }
 
@@ -415,8 +421,14 @@ export default class OfficeRooms extends View {
     this.ox = 0;
     this.oy = Math.max(0, H - SCENE_H * S) + TOP_BAND * S;
     const widthU = Math.max(needU, Math.ceil(W / S));
-    const waitW = widthU - lay.waitX - lay.annexW;
-    const annexX = lay.waitX + waitW;
+    // Width to spare: the waiting room takes a little; the rest, if it's enough,
+    // is a garden between a brick wall of ours and the other machines'.
+    const slack = widthU - needU;
+    let gardenW = slack - Math.min(slack, WAIT_EXTRA) - WALL_W;
+    if (gardenW < GARDEN_MIN) gardenW = 0;
+    const waitW = lay.waitMin + (gardenW ? Math.min(slack, WAIT_EXTRA) : slack);
+    const gardenX = lay.waitX + waitW + (gardenW ? WALL_W : 0);
+    const annexX = gardenX + gardenW;
     for (const b of lay.buildings) {
       b.x += annexX;
       b.hall += annexX;
@@ -687,6 +699,62 @@ export default class OfficeRooms extends View {
           if (a.status === "blocked") over.push(this.bobbing("bubble-alert", d.cx + 6, 1, 1, 700));
         });
       }
+    }
+
+    // The garden: outside our brick wall, sky over a fence, grass, a stepping-stone
+    // path, trees and bushes, a lamp, birds on the fence and, by day, in the air.
+    if (gardenW) {
+      const sceneTop = -Math.ceil(this.oy / S);
+      const g0 = gardenX, g1 = gardenX + gardenW;
+      back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(this.oy + (WALL_H - 2) * S).bg(skyAt(dark)));
+      back.push(this.box(g0, WALL_H - 2, gardenW, ROOM_FLOOR - WALL_H + 2).bg(mix("#8fc47a", "#3d5a44", dark)));
+      back.push(tiles("grass-path", g0, ROOM_FLOOR, gardenW, blockU - ROOM_FLOOR - sceneTop + 2));
+      back.push(tiles("fence", g0, WALL_H - 11, gardenW, SIZE.fence[1]));
+      // Plants along it, a tree every so often, picked by the session's seed.
+      let seed = this.picFrom * 7919 + 13;
+      const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) % 1000) / 1000;
+      // A tree every 60 or so (a big one or a small one), bushes and flowers between.
+      const plants = [];
+      for (let x = g0 + 8; x < g1 - 30; ) {
+        const big = rnd() < 0.6;
+        plants.push({ kind: big ? "tree-big" : "tree", x });
+        x += SIZE[big ? "tree-big" : "tree"][0] + 4;
+        const stop = Math.min(g1 - 26, x + 30 + Math.floor(rnd() * 20));
+        while (x + 12 < stop) {
+          if (rnd() < 0.75) {
+            const kind = ["bush", "bush-pink", "bush-yellow", "pot-flowers"][Math.floor(rnd() * 4)];
+            plants.push({ kind, x });
+            x += SIZE[kind][0] + 2 + Math.floor(rnd() * 6);
+          } else x += 8;
+        }
+        x += 4;
+      }
+      for (const p of plants) back.push(this.img(p.kind, p.x, 47 - SIZE[p.kind][1]));
+      back.push(this.img(lit ? "street-lamp-on" : "street-lamp", g1 - 12, 47 - SIZE["street-lamp"][1]));
+      if (lit) glows.push(this.img("glow-pool", g1 - 24, 44));
+      // Birds on the fence: pecking by day, asleep at night.
+      const birds = Math.min(3, Math.floor(gardenW / 50));
+      for (let k = 0; k < birds; k++) {
+        const bx = g0 + 10 + Math.floor(rnd() * (gardenW - 24));
+        back.push(this.img(dark >= 0.75 ? "bird-sleep" : "bird-sit", bx, WALL_H - 11 - SIZE["bird-sit"][1] + 2));
+      }
+      if (dark < 0.75) {
+        // Flying ones cross the garden and back, bobbing as they flap.
+        for (let k = 0; k < Math.min(2, birds); k++) {
+          const [bw, bh] = SIZE["bird-fly"];
+          const y = -TOP_BAND + 2 + k * 9;
+          const period = 9000 + k * 3700;
+          back.push(this.box(g0, y, gardenW, bh + 4).overflow_hidden().child(
+            div().absolute().top(0).w(bw * S).h((bh + 4) * S).loop("left", { from: 0, to: (gardenW - bw) * S, period })
+              .child(image(this.pic("bird-fly")).absolute().left(0).w(bw * S).h(bh * S)
+                .loop("top", { from: 0, to: 4 * S, period: 1300 + k * 400 }))));
+        }
+      }
+      // Outside, night is darker than in the lit offices.
+      if (dark > 0) back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(H)
+        .bg(`#0c1030${Math.round(dark * 0.35 * 255).toString(16).padStart(2, "0")}`));
+      // Our brick wall, where the office ends.
+      back.push(tiles("brick", lay.waitX + waitW, sceneTop, WALL_W, blockU + 2).border_l_1().border_r_1().border_color(OUTLINE));
     }
 
     // The waiting room.
