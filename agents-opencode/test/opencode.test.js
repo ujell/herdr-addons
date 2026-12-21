@@ -102,3 +102,34 @@ test("finds the Windows executable when PATH has no OpenCode", async () => {
   assert.deepEqual(calls, ["opencode.exe", "opencode.cmd", binary, binary]);
   assert.equal(result.binary, binary);
 });
+
+test("matches a remote machine's jobs only to that machine's terminals", () => {
+  const remote = [{ address: "vps/t1", app: "opencode" }, { address: "t1", app: "opencode" }];
+  const remoteRecords = { "vps/t1": { records: { root: {} } }, t1: { records: { root: {} } } };
+  const result = matchJobs([job], [root, child], remoteRecords, remote, null, "vps");
+  assert.deepEqual([...result.keys()], ["vps/t1"]);
+});
+
+test("reads a remote machine's terminals and finds OpenCode in its home", async () => {
+  const calls = [];
+  const result = await readJobs(async (cmd, args) => {
+    calls.push(cmd === "hc" ? `hc ${args[1]}` : cmd);
+    if (cmd === "hc") return { code: 0, stdout: JSON.stringify({ records: { root: {} } }) };
+    if (cmd === "opencode") throw new Error("not found");
+    const data = { "/api/experimental/job": { data: [job] }, "/api/session/root": { data: root },
+      "/api/session/child": { data: child }, "/api/session/grandchild": { data: { id: "grandchild", parentID: "child" } } };
+    return { code: 0, stdout: JSON.stringify(data[args[2]] ?? { data: {} }) };
+  }, ["vps/t1", "t1"], "/Users/local", { machine: "vps" });
+  assert.equal(result.binary, ".opencode/bin/opencode");
+  assert.ok(calls.includes("hc vps/t1"));
+  assert.ok(!calls.includes("hc t1"));
+  assert.equal(matchJobs(result.jobs, result.sessions, result.records,
+    [{ address: "vps/t1", app: "opencode" }], result.active, "vps").get("vps/t1")[0].title, "Investigate");
+});
+
+test("tries the command that worked before first", async () => {
+  const calls = [];
+  await readJobs(async (cmd) => { calls.push(cmd); return { code: 0, stdout: '{"data":[]}' }; },
+    [], "", { machine: "vps", binary: ".opencode/bin/opencode" });
+  assert.equal(calls[0], ".opencode/bin/opencode");
+});

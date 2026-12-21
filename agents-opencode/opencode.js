@@ -7,6 +7,12 @@ export function selectedSession(terminal) {
   return null;
 }
 
+// "host/t7" is on machine "host"; "t7" is on this one (null).
+export function machineOf(address) {
+  const i = address.lastIndexOf("/");
+  return i < 0 ? null : address.slice(0, i);
+}
+
 export function childViewers(jobsByParent) {
   return new Set([...jobsByParent.values()].flatMap(jobs => jobs.map(job => job.viewer).filter(Boolean)));
 }
@@ -47,9 +53,10 @@ export function terminalModel(address, records, sessions) {
 }
 
 // Herdr's terminal records are keyed by the root session, including child viewers.
-export function matchJobs(jobs, sessions, records, agents, active = null) {
+// Jobs and sessions come from one machine's OpenCode, so only its terminals match.
+export function matchJobs(jobs, sessions, records, agents, active = null, machine = null) {
   const byId = new Map(sessions.map(s => [s.id, s]));
-  const terminals = agents.filter(a => !a.address.includes("/") &&
+  const terminals = agents.filter(a => machineOf(a.address) === machine &&
     (a.app === "opencode" || a.program?.key === "opencode"));
   const result = new Map();
   const running = jobs.filter(j => j.kind === "subagent" && j.status === "running");
@@ -91,13 +98,22 @@ export function matchJobs(jobs, sessions, records, agents, active = null) {
   return result;
 }
 
-export async function readJobs(exec, addresses = [], home = "") {
-  const windows = /^(?:[a-z]:[/\\]|\\\\|\/\/[^/]+\/[^/]+)/i.test(home);
-  const candidates = windows ? ["opencode.exe", "opencode.cmd"] : ["opencode"];
-  if (home) {
-    const root = home.replace(/[/\\]+$/, "");
-    candidates.push(windows ? `${root}\\.opencode\\bin\\opencode.exe` : `${root}/.opencode/bin/opencode`);
+// `machine`: read that machine's OpenCode (exec must run there) and terminals.
+// `binary`: the command that worked last time, tried first.
+export async function readJobs(exec, addresses = [], home = "", { machine = null, binary: known = null } = {}) {
+  let candidates;
+  if (machine) {
+    // Another machine's OS is unknown; its commands start in its home folder.
+    candidates = ["opencode", ".opencode/bin/opencode", "opencode.exe", "opencode.cmd", ".opencode\\bin\\opencode.exe"];
+  } else {
+    const windows = /^(?:[a-z]:[/\\]|\\\\|\/\/[^/]+\/[^/]+)/i.test(home);
+    candidates = windows ? ["opencode.exe", "opencode.cmd"] : ["opencode"];
+    if (home) {
+      const root = home.replace(/[/\\]+$/, "");
+      candidates.push(windows ? `${root}\\.opencode\\bin\\opencode.exe` : `${root}/.opencode/bin/opencode`);
+    }
   }
+  if (known) candidates = [known, ...candidates.filter(c => c !== known)];
   let binary;
   const request = (command, path) => exec(command, ["api", "get", path], { timeout: 5000 });
   const parse = (r) => {
@@ -121,7 +137,7 @@ export async function readJobs(exec, addresses = [], home = "") {
   let active = null;
   try { active = (await get("/api/session/active")).data; } catch { /* Do not guess if status is unavailable. */ }
   const records = {};
-  await Promise.all(addresses.filter(a => !a.includes("/")).map(async address => {
+  await Promise.all(addresses.filter(a => machineOf(a) === machine).map(async address => {
     try {
       const r = await exec("hc", ["get", address, "--json"], { timeout: 5000 });
       if (r.code === 0) records[address] = JSON.parse(r.stdout);

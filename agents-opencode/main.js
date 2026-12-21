@@ -3,7 +3,9 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, exec, hc, home, checking } from "herdr";
-import { childViewers, matchJobs, modelLabel, readJobs, terminalModel, terminalSession } from "./opencode.js";
+import { childViewers, machineOf, matchJobs, modelLabel, readJobs, terminalModel, terminalSession } from "./opencode.js";
+
+const NO_JOBS = { jobs: [], records: {}, sessions: [], active: null };
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -86,16 +88,29 @@ export default class Agents extends View {
   init(_props, cx) {
     if (props()?.sortMenu) return;
     this.folded = new Set();
-    this.ocData = { jobs: [], records: {}, sessions: [] };
+    // Per machine (null: this one): its OpenCode's jobs, the command that reached it, failures.
+    this.oc = new Map();
+    this.ocBinary = new Map();
+    this.ocErrors = [];
     const refresh = (cx) => cx.spawn(async (cx) => {
       if (this.ocLoading) return;
       this.ocLoading = true;
       try {
         const addresses = agents().filter(a => a.app === "opencode" || a.program?.key === "opencode").map(a => a.address);
-        this.ocData = await readJobs((command, args, options) => command === "hc" ? hc(args) : exec(command, args, options), addresses, home());
-        this.ocError = null;
+        // This machine always; others only while they run an OpenCode terminal.
+        const machines = [null, ...new Set(addresses.map(machineOf).filter(Boolean))];
+        const results = await Promise.all(machines.map(async machine => {
+          try {
+            const data = await readJobs((command, args, options) => command === "hc" ? hc(args) : exec(command, args, { ...options, on: machine }),
+              addresses, machine ? "" : home(), { machine, binary: this.ocBinary.get(machine) });
+            if (data.binary) this.ocBinary.set(machine, data.binary);
+            return { machine, data, error: null };
+          }
+          catch (error) { return { machine, data: NO_JOBS, error: String(error) }; }
+        }));
+        this.oc = new Map(results.map(r => [r.machine, r.data]));
+        this.ocErrors = results.filter(r => r.error).map(r => r.machine);
       }
-      catch (error) { this.ocError = String(error); this.ocData = { jobs: [], records: {}, sessions: [] }; }
       finally { this.ocLoading = false; cx.notify(); }
     });
     if (!checking()) {
@@ -234,7 +249,7 @@ export default class Agents extends View {
         if (job.viewer) return run("pane.focus", { terminal: job.viewer });
         if (!job.sessionID || !job.folder) return;
         run("tab.new", { space: parent.space, folder: job.folder,
-          name: `Subagent: ${job.title}`, argv: [this.ocData.binary || "opencode", "--session", job.sessionID] });
+          name: `Subagent: ${job.title}`, argv: [this.opencodeCommand(parent.address), "--session", job.sessionID] });
       })
       .child(div().text_color(t.dim).child("└"))
       .child(div().flex_1().truncate().text_color(t.muted).child(job.title || job.agent))
@@ -243,6 +258,19 @@ export default class Agents extends View {
       .when(job.outcome === "failed", el => el.child(div().text_size(10).text_color(t.blocked).child("Failed")))
       .when(job.outcome === "succeeded", el => el.child(div().text_size(10).text_color(t.dim).child("Done")))
       .child(this.status(t, { status: job.status }, true));
+  }
+
+  ocFor(address) {
+    return this.oc.get(machineOf(address)) ?? NO_JOBS;
+  }
+
+  // How to start OpenCode for a viewer tab. Elsewhere the command found for the API may
+  // be relative to that machine's home, so reuse what the parent was started with.
+  opencodeCommand(address) {
+    const machine = machineOf(address);
+    if (!machine) return this.ocBinary.get(null) || "opencode";
+    const first = this.ocFor(address).records[address]?.foreground?.argv?.[0];
+    return /(?:^|[/\\])opencode(?:\.exe|\.cmd)?$/i.test(first ?? "") ? first : "opencode";
   }
 
   modelBadge(t, model) {
@@ -272,13 +300,18 @@ export default class Agents extends View {
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
     const paneSnapshot = panes();
-    const ocJobs = matchJobs(this.ocData.jobs, this.ocData.sessions, this.ocData.records, list, this.ocData.active);
+    const ocJobs = new Map();
+    for (const [machine, d] of this.oc) {
+      for (const [address, jobs] of matchJobs(d.jobs, d.sessions, d.records, list, d.active, machine)) ocJobs.set(address, jobs);
+    }
     const viewers = childViewers(ocJobs);
     // OpenCode's session status is authoritative when a terminal keeps a stale
     // "working" report after its session stops. Preserve blocked/done signals.
-    if (this.ocData.active) list = list.map(a => {
-      const session = terminalSession(a.address, this.ocData.records, this.ocData.sessions);
-      return session && a.status === "working" && !this.ocData.active[session.id]
+    list = list.map(a => {
+      const d = this.ocFor(a.address);
+      if (!d.active) return a;
+      const session = terminalSession(a.address, d.records, d.sessions);
+      return session && a.status === "working" && !d.active[session.id]
         ? { ...a, status: "idle" } : a;
     });
     this.migratePins(all);
@@ -357,7 +390,8 @@ export default class Agents extends View {
 
     const row = (a, i, subs = [], oc = []) => {
       const pic = icon(a.program, 16, t.foreground);
-      const model = terminalModel(a.address, this.ocData.records, this.ocData.sessions);
+      const ocData = this.ocFor(a.address);
+      const model = terminalModel(a.address, ocData.records, ocData.sessions);
       const more = detail.get(a.address);
       // An agent on another machine (`vps/t7`) says which.
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
@@ -493,7 +527,9 @@ export default class Agents extends View {
             .flex_none()
             .items_center()
             .justify_between()
-            .child(div().text_size(11.5).font_medium().text_color(t.dim).child(this.ocError ? "Agents · OpenCode unavailable" : "Agents"))
+            .child(div().text_size(11.5).font_medium().text_color(t.dim).child(!this.ocErrors.length ? "Agents"
+              : this.ocErrors.every(m => m === null) ? "Agents · OpenCode unavailable"
+              : `Agents · OpenCode unavailable: ${this.ocErrors.map(m => m ?? "this machine").join(", ")}`))
             .child(
               div()
                 .id("ag-sort")

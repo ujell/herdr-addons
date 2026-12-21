@@ -7,11 +7,17 @@ The existing panel's terminal subagents and controls remain unchanged.
 The mod polls the local OpenCode V2 service every three seconds using
 `opencode api`, and reads session IDs from `hc get` terminal records. It
 associates jobs only when exactly one local terminal reports the root session
-ID. Otherwise it deliberately hides those jobs rather than guessing. Remote
-terminals and standalone OpenCode servers are not supported. Finished or stopped
-children stay under their parent while their viewer tab remains open.
+ID. Otherwise it deliberately hides those jobs rather than guessing. Finished or
+stopped children stay under their parent while their viewer tab remains open.
 OpenCode must be on the PATH available to Herdr or in `~/.opencode/bin/`.
 On Windows the mod recognizes `opencode.exe` and the `opencode.cmd` npm shim.
+
+Terminals on other Herdr machines (`hc machine ls`) work the same way: while a
+machine runs an OpenCode terminal, the mod asks that machine's OpenCode through
+herdr-core and matches its jobs only to that machine's terminals. There it looks
+for `opencode`, `opencode.exe` or `opencode.cmd` on the PATH and in
+`~/.opencode/bin/`. If a machine can't be reached, the panel header names it.
+Standalone OpenCode servers are not supported.
 Click a subagent to open its session in a new OpenCode tab; further clicks focus
 an existing viewer when one can be identified. The new tab is interactive, so
 avoid sending prompts or interrupting the subagent unless you intend to.
