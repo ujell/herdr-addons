@@ -1,2 +1,0 @@
-# Keep the patch byte for byte on checkout (Windows line-ending conversion would break it).
-*.patch -text
