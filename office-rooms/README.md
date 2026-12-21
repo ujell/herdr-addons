@@ -9,9 +9,10 @@ the space's color, with a desk per agent.
 - Idle agents get up and walk along the corridor at the front to the waiting
   room, with a tag in their space's color. It grows with them: a sofa (where
   they chat, or doze when alone), a coffee machine, a snack machine, a nap
-  nook with curtains and a game console with two beanbags turn up as needed, in a different order each time the office
-  opens, with one place to spare: now and then someone gets up and goes to a
-  free place at another station. When they have work again, they walk back. No trip takes more than 3
+  nook with curtains and a game console with two beanbags turn up as needed,
+  in a different order each time the office opens, with one place to spare:
+  now and then someone gets up and goes to a free place at another station.
+  When they have work again, they walk back. No trip takes more than 3
   seconds: from far rooms they run.
 - Spaces without agents are free rooms behind a door in a hall between the
   rooms and the waiting room; a dot-matrix board over it shows how many. Click the door for a key to each.
