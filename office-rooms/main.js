@@ -3,7 +3,7 @@
 // done ones show a check. Idle agents get up, walk along the corridor at the
 // front to the waiting room on the right (sofa, coffee, snacks, a sleeping pod),
 // until they have work again.
-// Spaces without agents are listed on the waiting room's whiteboard. Each other
+// Spaces without agents are behind the waiting room's door: a key for each. Each other
 // machine has a building across the street, where its agents show only while
 // they work. An agent's clothes say which model it runs.
 // Hover anyone to see what they're on; click them to go to their terminal.
@@ -29,7 +29,7 @@ const BRICK = 4;          // the other building's outer walls
 const HEADER = 2;         // its brick above the rooms (the sign is at street level)
 const CLOSED_W = 50;      // a building with nobody working in it
 const SEAT_W = 22;
-const BOARD_W = 54;
+const DOOR_W = 22;
 const SPEED = 5 / 120;    // walking, u per ms
 const TRIP_MS = 3000;     // no trip takes longer: farther ones go faster,
 const RUN_FROM = 1.6;     // and from this many times walking speed, they run
@@ -84,7 +84,7 @@ const AT_WORK = new Set(["working", "blocked"]);
 // For trying the scene without those agents: the "demo" prop adds made-up spaces
 // and agents, e.g. { "spaces": [{ "id": "d1", "name": "api", "machine": "box" }],
 // "agents": [{ "space": "d1", "status": "working" }] }; "only": true leaves out the
-// real ones.
+// real ones, "doorOpen": true starts with the free rooms' door open.
 function demo() {
   const d = props()?.demo;
   if (!d || typeof d !== "object") return { spaces: [], agents: [], only: false };
@@ -140,6 +140,7 @@ export default class OfficeRooms extends View {
       [order[i], order[j]] = [order[j], order[i]];
     }
     this.order = order;
+    this.doorOpen = props()?.demo?.doorOpen === true; // the demo can show the keys
   }
 
   // Pictures are 4x or 6x: one art pixel is S logical px, 2S physical on a 2x display.
@@ -169,7 +170,7 @@ export default class OfficeRooms extends View {
   }
 
   // Rooms for spaces with agents (this machine first, then each other machine),
-  // the waiting room, and the spaces without agents for the whiteboard.
+  // the waiting room, and the spaces without agents (behind the door).
   plan() {
     const fake = demo();
     const all = [...(fake.only ? [] : spaces()), ...fake.spaces];
@@ -214,8 +215,8 @@ export default class OfficeRooms extends View {
       places += st.slots.length;
       sx += st.w + 8;
     }
-    // Room for the stations and the whiteboard (at least 170 px, so 85 u at 2 px).
-    const waitMin = sx - waitX + 85 + 12;
+    // Room for the stations and the door to the free rooms.
+    const waitMin = sx - waitX + DOOR_W + 34;
     const buildings = [];
     let ax = machines.length ? STREET : 0;
     for (const m of machines) {
@@ -348,7 +349,7 @@ export default class OfficeRooms extends View {
       look[a.address] = this.looks[a.address] = `c-${outfit}-${n}`;
     }
 
-    const back = [], chairs = [], seated = [], desks = [], couchBack = [], onCouch = [], couchFront = [], over = [], walkers = [];
+    const back = [], chairs = [], seated = [], desks = [], couchBack = [], onCouch = [], couchFront = [], over = [], walkers = [], top = [];
 
     // The floor: wood in the rooms, tiles in the corridor, across the whole strip.
     for (let x = 0; x < annexX; x += SIZE["floor-wood"][0]) back.push(this.img("floor-wood", x, WALL_H));
@@ -401,7 +402,7 @@ export default class OfficeRooms extends View {
     // Across the street: a building for each other machine. Brick outside; inside,
     // a room per space with someone working, on concrete, at desktop computers.
     if (lay.buildings.length) {
-      const top = -Math.ceil(this.oy / S);
+      const sceneTop = -Math.ceil(this.oy / S); // the block's top edge, in u
       back.push(div().absolute().left(annexX * S).top(0).w(lay.annexW * S).h(this.oy + (WALL_H + 4) * S).bg("#cfe8f4"));
       back.push(this.box(annexX, WALL_H + 4, lay.annexW, ROOM_FLOOR - WALL_H - 4).bg("#8fc47a"));
       for (let x = annexX; x < annexX + lay.annexW; x += SIZE.sidewalk[0]) back.push(this.img("sidewalk", x, ROOM_FLOOR));
@@ -414,7 +415,7 @@ export default class OfficeRooms extends View {
       }
       for (const b of lay.buildings) {
         const bw = SIZE.brick[0], bh = SIZE.brick[1];
-        const yTop = Math.floor(top / bh) * bh;
+        const yTop = Math.floor(sceneTop / bh) * bh;
         // The brick front, clipped to the building, then the rooms cut into it.
         const brickTiles = [];
         for (let y = yTop; y < ROOM_FLOOR; y += bh) {
@@ -472,28 +473,40 @@ export default class OfficeRooms extends View {
     }
     wall(lay.waitX, waitW, "#e4efdc", "#d2e2c6", "#8a9a7a");
     over.push(plate(lay.waitX + 4, 40, "waiting room", "#8fb39a"));
-    // The whiteboard: sized in screen px so its text stays readable at either scale,
-    // as many lines as fit above the wainscot.
-    const boardW = Math.max(BOARD_W * S, 170);
-    const boardRight = (lay.waitX + waitW - 6) * S;
-    // It hangs above the wainscot and grows upward, into the wall above the scene when
-    // the block is taller, up to six names.
-    const boardBottom = this.oy + (WALL_H - 9) * S;
-    const boardTop = Math.max(4, boardBottom - (26 + Math.min(free.length || 1, 6) * 15));
-    const boardH = boardBottom - boardTop;
-    const lines = Math.max(1, Math.floor((boardH - 24) / 15));
-    const shown = free.length > lines ? free.slice(0, lines - 1) : free;
-    over.push(div().absolute().left(boardRight - boardW).top(boardTop).w(boardW).h(boardH)
-      .bg("#fbfcfe").border_1().border_color("#9a9eaa").rounded(S)
-      .flex().flex_col().px(8).py(4).overflow_hidden()
-      .children([
-        div().text_size(10).font_semibold().text_color("#7a7e8a").child("FREE SPACES"),
-        ...shown.map((s) => div().id(`free-${s.id}`).text_size(11).text_color("#2c4688").whitespace_nowrap().truncate()
-          .cursor_pointer().on_click(() => run("space.select", { id: s.id }))
-          .tooltip(s.machine ? `${s.name} on ${s.machine}` : s.name).child(`– ${s.name}`)),
-        ...(free.length > shown.length ? [div().text_size(10).text_color("#7a7e8a").child(`+${free.length - shown.length} more`)] : []),
-        ...(free.length ? [] : [div().text_size(10).text_color("#9a9eaa").child("every space is busy")]),
-      ]));
+    // The door to the free rooms (spaces without agents), with how many on a sign.
+    // Clicked, it swings open onto a rack with a key for each; a key opens its space.
+    const doorX = lay.waitX + waitW - DOOR_W - 6;
+    const doorOpen = Boolean(this.doorOpen && free.length);
+    const toggle = (_e, cx) => { this.doorOpen = !this.doorOpen; cx.notify(); };
+    back.push(this.box(doorX, 47 - SIZE.door[1], SIZE.door[0], SIZE.door[1]).id("free-door")
+      .cursor_pointer().tooltip(free.length ? free.map((f) => f.name).join(", ") : "No free rooms")
+      .on_click(toggle).child(image(this.pic(doorOpen ? "door-open" : "door")).size_full()));
+    const signText = free.length ? `${free.length} free room${free.length === 1 ? "" : "s"}` : "all rooms busy";
+    over.push(div().id("free-sign").absolute().left((doorX + SIZE.door[0]) * S - 160).w(160).top(this.oy + 3 * S).h(8 * S)
+      .flex().items_center().justify_end().cursor_pointer().on_click(toggle).child(
+        div().px(2 * S).h(8 * S).flex().items_center().bg("#2f6a4a").border_1().border_color(OUTLINE).rounded(S)
+          .text_size(textSize).font_semibold().text_color("#ffffff").whitespace_nowrap().child(signText)));
+    if (doorOpen) {
+      // The key rack: in screen px so the names stay readable; it grows up the wall.
+      const rackW = 220;
+      const rackRight = (doorX + SIZE.door[0]) * S - 166; // left of the sign
+      const rackBottom = this.oy + (WALL_H - 2) * S;
+      const rackH = Math.min(rackBottom - 4, 34 + Math.ceil(free.length / 2) * 22);
+      top.push(div().absolute().left(Math.max(4, rackRight - rackW)).top(rackBottom - rackH).w(rackW).h(rackH)
+        .bg("#7a5a3c").border_1().border_color(OUTLINE).rounded(S).p(6).flex().flex_col().gap(4).overflow_hidden()
+        .children([
+          div().text_size(10).font_semibold().text_color("#f6e7c8").child("KEYS TO THE FREE ROOMS"),
+          div().flex().flex_wrap().gap(4).children(free.map((f) =>
+            div().id(`key-${f.id}`).flex().items_center().gap(3).px(5).h(18).max_w(rackW / 2 - 10)
+              .bg("#f2c84b").border_1().border_color(OUTLINE).rounded(9).cursor_pointer()
+              .tooltip(f.machine ? `${f.name} on ${f.machine}` : `Open ${f.name}`)
+              .on_click((_e, cx) => { this.doorOpen = false; run("space.select", { id: f.id }); cx.notify(); })
+              .children([
+                div().flex_none().w(6).h(6).rounded(3).border_1().border_color(OUTLINE).bg("#fff3c4"),
+                div().text_size(11).text_color("#3b2a2a").whitespace_nowrap().truncate().child(f.name),
+              ]))),
+        ]));
+    }
     for (const st of lay.stations) {
       if (st.kind === "sofa") {
         couchBack.push(this.img("couch", st.x, COUCH_TOP));
@@ -522,7 +535,7 @@ export default class OfficeRooms extends View {
           .text_size(Math.max(9, textSize - 2)).text_color("#4a3a30").whitespace_nowrap()
           .frames(["…", "haha", "…", "no way!", "…", "same", "…", "did you see the diff?", "…", "lol"], 1400)));
     }
-    back.push(this.img("plant", lay.waitX + waitW - 14, 37));
+    back.push(this.img("plant", doorX - 14, 37));
 
     // People.
     // rel: pos is inside a box of its own (the pod's window), not the scene.
@@ -584,6 +597,6 @@ export default class OfficeRooms extends View {
     this.started = true;
     return div().id("office-rooms").size_full().relative().overflow_hidden().bg("#ece6da")
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
-      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...over, ...walkers]);
+      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...over, ...walkers, ...top]);
   }
 }

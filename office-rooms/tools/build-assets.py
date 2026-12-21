@@ -242,6 +242,31 @@ def pod(front):
     return sprite(g, {"w": "#eef0f6", "S": "#cfd4de", "d": "#2c3050", "r": "#8a90a8", "g": "#ffffff",
                       "l": "#5c6272"}, outline=not front)
 
+def door(opened):
+    """The door to the free rooms (22x32), shut or swung open onto a dim hall."""
+    w, h = 22, 32
+    g = []
+    for y in range(h):
+        row = ""
+        for x in range(w):
+            frame = x < 2 or x >= w - 2 or y < 2
+            if frame:
+                row += "f"
+            elif opened:
+                # The open leaf, seen edge-on at the left; the hall beyond, a lit strip of floor.
+                if x < 5:
+                    row += "L" if x < 4 else "l"
+                else:
+                    row += "h" if y < h - 6 else "H"
+            else:
+                pane = 5 <= x < w - 5 and 5 <= y < 13
+                knob = x == w - 5 and y in (17, 18)
+                panel = (5 <= x < w - 5 and y in (16, 26)) or (x in (5, w - 6) and 16 <= y <= 26)
+                row += "g" if pane else "k" if knob else "P" if panel else "d"
+        g.append(row)
+    return sprite(g, {"f": "#d9c6a4", "d": "#a8744a", "P": "#8f5f3a", "g": "#cfe8f4", "k": "#f2c84b",
+                      "L": "#a8744a", "l": "#8f5f3a", "h": "#4a4458", "H": "#6a6478"})
+
 # ---------------------------------------------------------------- the other building
 # Spaces on other machines work in a building of their own across the street:
 # brick outside, concrete and metal inside, desktop computers instead of laptops.
@@ -377,6 +402,8 @@ def main():
     save_still("vending-machine", vending_machine(), sizes)
     save_still("pod", pod(False), sizes)
     save_still("pod-glass", pod(True), sizes)
+    save_still("door", door(False), sizes)
+    save_still("door-open", door(True), sizes)
     save_still("desk-metal", desk_metal(), sizes)
     save_still("monitor-off", monitor("off"), sizes)
     save_anim("monitor-on", [monitor("a"), monitor("b")], 400, sizes)
