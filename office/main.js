@@ -397,8 +397,8 @@ export default class Office extends View {
     for (let i = 0, y = wallBottom; y < H; i++, y += 14)
       for (let x = (i % 2) * 60 + 20; x < W; x += 120) els.push(div().absolute().left(x).top(y).w(1).h(13).bg("#cb9c6c"));
 
-    // Along the wall. Over the room: windows and pictures, with the incident sign,
-    // Employee of the Month and the remote call in the first odd spots, and plants hanging
+    // Along the wall. Over the room: windows and pictures, with the remote call, the
+    // incident sign and Employee of the Month in the first odd spots, and plants hanging
     // between. Either side of the room, where the strip is wide: furniture and more windows.
     const winH = Math.max(36, Math.min(96, rail - 44));
     const weather = this.weather ?? (when === "winter" ? "snow" : null);
@@ -409,11 +409,13 @@ export default class Office extends View {
       name: a.space_name, status: a.status, title: a.title || a.tab_name || a.space_name,
     }));
     const blockedNow = list.some((a) => a.status === "blocked");
+    // In this order they take the free spots, so on a narrow strip the remote call
+    // (it's how you see the other machine's agents) wins over the decorations.
     const specials = [
+      ...(remotes.length ? [(x) => D.videoWall(x + 4, 12, winH + 4, remotes)] : []),
       (x) => D.incidentSign(x + 12, 16, winH, Math.floor((now - this.incident) / DAY), blockedNow),
       (x) => D.portrait(x + 18, 10, winH + 6, star && (turns.get(star.address) ?? 0) > 0
         ? { who: this.who[star.address], name: star.space_name } : null),
-      ...(remotes.length ? [(x) => D.videoWall(x + 4, 12, winH + 4, remotes)] : []),
     ];
     const clockX = zoneX - A.w("clock-cat") - 16;
     const busy = [[g.doorX - 14, g.doorX + A.w("door") + (g.at.umbrellas == null ? 14 : A.w("umbrellas") + 6 * S + 14)], [clockX - 14, zoneX + 164]];
