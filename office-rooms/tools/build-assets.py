@@ -1,0 +1,241 @@
+# Builds the office rooms' pictures from text grids: the people (characters.py)
+# and the furniture (below). Run from anywhere, with Python 3 and Pillow:
+#
+#   python3 office-rooms/tools/build-assets.py
+#
+# Writes office-rooms/assets/<name>@4x.<ext> and @6x: one art pixel is 4 or 6
+# image pixels, so the mod draws them pixel for pixel at 2 or 3 px per art pixel
+# on a 2x display. Animations are animated WebP, stills PNG. It also writes
+# office-rooms/assets.js with each picture's size in art pixels.
+import json
+import shutil
+from pathlib import Path
+from PIL import Image
+
+import characters as C
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "assets"
+SCALES = (4, 6)
+OUTLINE = C.OUTLINE
+# The sidebar's space colours (ANSI slots), as the mod maps them; "plain" for the rest.
+MARK = {"ansi1": "#d9649a", "ansi2": "#3fae6a", "ansi3": "#e3814f", "ansi4": "#5b8def",
+        "ansi5": "#8b7cf6", "ansi6": "#22a99a", "plain": "#9aa0aa"}
+PEOPLE_PER_OUTFIT = 6
+# Animations the mod uses, with their frame time in ms (from characters.ANIMATIONS).
+PEOPLE_ANIMS = ("idle", "wave", "walk", "run", "sleep")
+
+
+def rgba(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+
+
+def tint(hexs, white):
+    r, g, b, _ = rgba(hexs)
+    mix = lambda c: round(c + (255 - c) * white)
+    return "#%02x%02x%02x" % (mix(r), mix(g), mix(b))
+
+
+def sprite(grid, colors, outline=True):
+    """A grid of letters -> an RGBA image, with a 1px outline around it."""
+    pad = 1 if outline else 0
+    w, h = max(len(r) for r in grid) + 2 * pad, len(grid) + 2 * pad
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    for y, row in enumerate(grid):
+        for x, ch in enumerate(row):
+            if ch != ".":
+                im.putpixel((x + pad, y + pad), rgba(colors[ch]))
+    if not outline:
+        return im
+    out = im.copy()
+    for y in range(h):
+        for x in range(w):
+            if im.getpixel((x, y))[3]:
+                continue
+            if any(0 <= x + dx < w and 0 <= y + dy < h and im.getpixel((x + dx, y + dy))[3]
+                   for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                out.putpixel((x, y), rgba(OUTLINE))
+    return out
+
+# ---------------------------------------------------------------- furniture
+
+
+def desk(width=32):
+    """Seen from the visitor's side: the top from slightly above, a front edge, a
+    plain back panel (the drawers face whoever sits there) and two legs."""
+    grid = ["h" * width] + ["t" * width] * 3 + ["T" * width] + ["f" * width] * 4 + ["F" * width]
+    for _ in range(4):
+        grid.append("fF" + "." * (width - 4) + "Ff")
+    return sprite(grid, {"h": "#f6dcae", "t": "#ecc892", "T": "#c99a62", "f": "#d6a86f", "F": "#b88a54"})
+
+
+def chair_back(color):
+    grid = ["..aaaaaaaaaaaa..", ".aaaaaaaaaaaaaa."] + ["a" * 16] * 4 + ["A" * 16] * 4
+    return sprite(grid, {"a": tint(color, 0.25), "A": tint(color, 0.05)})
+
+
+def laptop(lit):
+    grid = ["gggggggggggg", "gggggLLggggg", "gggggggggggg", "GGGGGGGGGGGG"]
+    return sprite(grid, {"g": "#c9ced8", "G": "#a7adba", "L": "#9fe6ff" if lit else "#b6bcc8"})
+
+
+def window():
+    grid = ["b" * 20]
+    for y in range(12):
+        sky = "ssssssss" if y < 7 else "SSSSSSSS"
+        grid.append("b" + sky + "bb" + sky + "b")
+    grid += ["b" * 20, "p" * 20]
+    return sprite(grid, {"b": "#fffaf2", "s": "#bfe4f6", "S": "#d8f0fa", "p": "#e8d8bc"})
+
+
+def plant():
+    grid = ["...g..g...", "..ggggggg.", ".gGggGgggg", "gggGgggGgg", ".ggggGggg.", "..gGgggg..",
+            "...pppp...", "..pppppp..", "..pppppp..", "...pPPp...", "...PPPP..."]
+    return sprite(grid, {"g": "#6cbf6a", "G": "#4f9a50", "p": "#e08a68", "P": "#c46e50"})
+
+
+COUCH_SEATS = 2
+SEAT_W = 22
+
+
+def couch():
+    """The couch without its armrests (behind the sitters) and the armrests (over them)."""
+    w = COUCH_SEATS * SEAT_W + 10
+    body, arms = [], []
+    for y in range(18):
+        if y < 8:
+            body.append(".." + ("a" if y < 6 else "A") * (w - 4) + "..")
+        elif y < 11:
+            body.append(".." + "c" * (w - 4) + "..")
+        elif y < 16:
+            body.append(".." + "C" * (w - 4) + "..")
+        else:
+            body.append("..l" + "." * (w - 6) + "l..")
+        if y == 5:
+            arms.append(".rrr" + "." * (w - 8) + "rrr.")
+        elif 5 < y < 16:
+            arms.append("rrrr" + "." * (w - 8) + "rrrr")
+        else:
+            arms.append("." * w)
+    colors = {"a": "#a6c8b0", "A": "#8fb39a", "c": "#c2dcc8", "C": "#97bba2", "r": "#86ab92", "l": "#7a5a3c"}
+    return sprite(body, colors), sprite(arms, colors)
+
+
+BUBBLE = [".wwwwwww.", "wwwwwwwww", "wwwwwwwww", "wwwwwwwww", "wwwwwwwww", "wwwwwwwww",
+          ".wwwwwww.", "..ww.....", "..w......"]
+
+
+def bubble(kind):
+    g = [list(r) for r in BUBBLE]
+    if kind == "alert":
+        for y in (1, 2, 3, 5):
+            g[y][4] = "x"
+    else:
+        for x, y in ((6, 1), (5, 2), (6, 2), (4, 3), (5, 3), (2, 3), (3, 4), (4, 4), (2, 2)):
+            g[y][x] = "x"
+    return sprite(["".join(r) for r in g], {"w": "#ffffff", "x": "#e0504a" if kind == "alert" else "#3aa05a"})
+
+
+def zzz():
+    return sprite(["zzz", ".z.", "zzz"], {"z": "#8a7ad0"})
+
+
+def floor_wood():
+    """A 48x16 tile of the rooms' wooden floor (no outline)."""
+    w, h = 48, 16
+    g = [["t"] * w for _ in range(h)]
+    for n, y in enumerate((4, 9, 14)):
+        g[y] = ["s"] * w
+        off = 0 if n % 2 else 12
+        for x in range(off, w, 24):
+            for yy in range(y - 4, y):
+                g[yy][x] = "s"
+    return sprite(["".join(r) for r in g], {"t": "#dcb68c", "s": "#c9a173"}, outline=False)
+
+
+def floor_corridor():
+    """A 32x16 tile of the corridor's floor (no outline)."""
+    w, h = 32, 16
+    g = [["t"] * w for _ in range(h)]
+    for x in range(0, w, 8):
+        for y in range(h):
+            g[y][x] = "s"
+    g[8] = ["s"] * w
+    return sprite(["".join(r) for r in g], {"t": "#ece6da", "s": "#ddd5c4"}, outline=False)
+
+# ---------------------------------------------------------------- output
+
+
+def scaled(im, k):
+    return im.resize((im.width * k, im.height * k), Image.NEAREST)
+
+
+def save_still(name, im, sizes):
+    sizes[name] = [im.width, im.height]
+    for k in SCALES:
+        scaled(im, k).save(OUT / f"{name}@{k}x.png", optimize=True)
+
+
+def save_anim(name, frames, ms, sizes):
+    sizes[name] = [frames[0].width, frames[0].height]
+    for k in SCALES:
+        big = [scaled(f, k) for f in frames]
+        big[0].save(OUT / f"{name}@{k}x.webp", save_all=True, append_images=big[1:], duration=ms,
+                    loop=0, lossless=True, method=6)
+
+
+def main():
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    OUT.mkdir()
+    sizes = {}
+
+    # People: six per outfit (two trios, each with distinct hairstyles), in every animation.
+    cast = {}
+    for outfit_key, outfit in C.OUTFITS.items():
+        cast[outfit_key] = []
+        people = C.pick_trio(outfit_key) + C.pick_trio(outfit_key + "/2")
+        for n, (style, hair, skin, extras) in enumerate(people[:PEOPLE_PER_OUTFIT]):
+            ident = C.make_identity(style, hair, skin, extras)
+            for anim in PEOPLE_ANIMS:
+                ms, _ = C.ANIMATIONS[anim]
+                save_anim(f"c-{outfit_key}-{n}-{anim}", C.frames_for(ident, outfit, anim), ms, sizes)
+            cast[outfit_key].append(f"{style} {hair} hair, {skin} skin"
+                                    + (", " + ", ".join(e for e, _ in extras) if extras else ""))
+
+    # Furniture.
+    save_still("desk", desk(), sizes)
+    for key, color in MARK.items():
+        save_still(f"chair-{key}", chair_back(color), sizes)
+    save_still("laptop-off", laptop(False), sizes)
+    save_anim("laptop-on", [laptop(True), laptop(False)], 240, sizes)
+    save_still("window", window(), sizes)
+    save_still("plant", plant(), sizes)
+    body, arms = couch()
+    save_still("couch", body, sizes)
+    save_still("couch-arms", arms, sizes)
+    save_still("bubble-alert", bubble("alert"), sizes)
+    save_still("bubble-done", bubble("done"), sizes)
+    save_still("zzz", zzz(), sizes)
+    save_still("floor-wood", floor_wood(), sizes)
+    save_still("floor-corridor", floor_corridor(), sizes)
+
+    js = [
+        "// Built by tools/build-assets.py: don't edit by hand.",
+        "// Each picture's size in art pixels; files are assets/<name>@4x / @6x.",
+        f"export const SIZE = {json.dumps(sizes, separators=(',', ':'))};",
+        f"export const OUTFITS = {json.dumps(list(C.OUTFITS))};",
+        f"export const PEOPLE_PER_OUTFIT = {PEOPLE_PER_OUTFIT};",
+        f"export const SCALES = {json.dumps(list(SCALES))};",
+        "// Who each outfit's people are (for reading, not used by the mod).",
+        f"export const CAST = {json.dumps(cast, indent=2)};",
+        "",
+    ]
+    (ROOT / "assets.js").write_text("\n".join(js))
+    files = list(OUT.iterdir())
+    print(f"{len(files)} files, {sum(f.stat().st_size for f in files) // 1024} KB in {OUT}")
+
+
+if __name__ == "__main__":
+    main()

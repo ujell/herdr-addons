@@ -168,3 +168,29 @@ test("tries the command that worked before first", async () => {
     [], "", { machine: "vps", binary: ".opencode/bin/opencode" });
   assert.equal(calls[0], ".opencode/bin/opencode");
 });
+
+test("without session records, finds a terminal's model by OpenCode's title and folder", () => {
+  const sessions = [
+    { id: "a", title: "Fix the build", location: { directory: "/other" }, model: { providerID: "p", id: "m-other" }, time: { updated: 9 } },
+    { id: "b", title: "Fix the build", location: { directory: "/project" }, model: { providerID: "p", id: "m-here" }, time: { updated: 5 } },
+    { id: "c", parentID: "b", title: "Fix the build", location: { directory: "/project" }, model: { providerID: "p", id: "m-child" } },
+  ];
+  const recs = { t1: { title: "OC | Fix the build", foreground: { cwd: "/project" } } };
+  assert.equal(terminalModel("t1", recs, sessions).id, "m-here");
+  // A title OpenCode didn't set, or one no session has, matches nothing.
+  assert.equal(terminalModel("t1", { t1: { title: "Fix the build" } }, sessions), null);
+  assert.equal(terminalModel("t1", { t1: { title: "OC | Something else" } }, sessions), null);
+});
+
+test("asks for the session list only when a terminal has no session records", async () => {
+  const paths = [];
+  const exec = async (cmd, args) => {
+    if (cmd === "hc") return { code: 0, stdout: JSON.stringify({ title: "OC | Fix", foreground: { cwd: "/p" } }) };
+    paths.push(args[2]);
+    if (args[2] === "/api/session") return { code: 0, stdout: JSON.stringify({ data: [{ id: "s", title: "Fix", location: { directory: "/p" }, model: { id: "m" } }] }) };
+    return { code: 0, stdout: '{"data":[]}' };
+  };
+  const data = await readJobs(exec, ["t1"], "/home/user");
+  assert.ok(paths.includes("/api/session"));
+  assert.equal(terminalModel("t1", data.records, data.sessions)?.id, "m");
+});

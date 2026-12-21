@@ -4,3 +4,4 @@
 /main-usage-layout-backup.json
 /opencode-config/debug.mjs
 gpui-kit.d.ts
+__pycache__/

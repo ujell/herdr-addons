@@ -45,7 +45,25 @@ export function terminalSession(address, records, sessions) {
   const ids = Object.keys(terminal.records ?? {});
   const selected = selectedSession(terminal);
   const id = selected || (ids.length === 1 ? ids[0] : null);
-  return id ? sessions.find(s => s.id === id) ?? null : null;
+  if (id) return sessions.find(s => s.id === id) ?? null;
+  return ids.length ? null : titleSession(terminal, sessions);
+}
+
+// When Herdr keeps no session records for a terminal, OpenCode's own terminal
+// title ("OC | <session title>") and the terminal's folder still name its root
+// session; of several with that title there, the most recently updated.
+const OC_TITLE = /^OC \| /;
+export function titleSession(terminal, sessions) {
+  const raw = String(terminal?.title ?? "");
+  if (!OC_TITLE.test(raw)) return null;
+  const title = raw.replace(OC_TITLE, "").trim();
+  if (!title) return null;
+  const cwd = terminal.foreground?.cwd ?? terminal.cwd ?? null;
+  const named = sessions.filter(s => !s.parentID && s.title === title);
+  const here = cwd ? named.filter(s => (s.location?.directory ?? s.directory) === cwd) : [];
+  const pick = here.length ? here : named;
+  if (!pick.length) return null;
+  return pick.reduce((a, b) => ((b.time?.updated ?? 0) > (a.time?.updated ?? 0) ? b : a));
 }
 
 export function terminalModel(address, records, sessions) {
@@ -103,6 +121,9 @@ export function matchJobs(jobs, sessions, records, agents, active = null, machin
 // `cache`: a Map kept between calls for one machine. A session's parent and folder never
 // change, and its title, model and outcome change only while it runs or as it stops, so a
 // session that was idle at the last look and is idle now is not asked for again.
+const LISTED = new Map(); // machine ("" here) -> { at, data }: OpenCode's recent sessions
+const LIST_EVERY = 30000;
+
 export async function readJobs(exec, addresses = [], home = "", { machine = null, binary: known = null, cache = null } = {}) {
   let candidates;
   if (machine) {
@@ -176,6 +197,20 @@ export async function readJobs(exec, addresses = [], home = "", { machine = null
       sessions.set(s.id, s);
       if (s.parentID && !sessions.has(s.parentID)) ids.add(s.parentID);
     }
+  }
+  // Terminals without session records are matched by title (titleSession): that
+  // needs OpenCode's recent sessions, asked for at most every LIST_EVERY ms.
+  if (Object.values(records).some(t => !Object.keys(t?.records ?? {}).length && !selectedSession(t))) {
+    const key = machine ?? "";
+    let listed = LISTED.get(key);
+    if (!listed || Date.now() - listed.at > LIST_EVERY) {
+      try {
+        const r = await get("/api/session");
+        listed = { at: Date.now(), data: Array.isArray(r) ? r : r?.data ?? [] };
+        LISTED.set(key, listed);
+      } catch { /* Without the list, such terminals just stay unmatched. */ }
+    }
+    for (const s of listed?.data ?? []) if (s?.id && !sessions.has(s.id)) sessions.set(s.id, s);
   }
   // Only the sessions reached this time stay remembered.
   if (cache) {

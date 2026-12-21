@@ -1,0 +1,115 @@
+# Office rooms
+
+A pixel-art strip for a Herdr layout where every space with agents is a room in
+the space's color, with a desk per agent.
+
+- Working agents sit at their desk, and their laptop blinks.
+- Blocked agents wave with a red "!".
+- Done agents show a green check.
+- Idle agents get up, walk along the corridor at the front, and doze on a couch
+  in the waiting room, with a tag in their space's color. When they have work
+  again, they walk back. No trip takes more than 3 seconds: from far rooms they
+  run.
+- Spaces without agents are listed on the waiting room's whiteboard.
+- Rooms of spaces on other Herdr machines follow this machine's, behind a
+  thicker wall.
+
+Hover a person for their space, title and status; click them or their desk to
+go to their terminal. Click a room's nameplate or a name on the whiteboard to
+show that space.
+
+An agent's clothes show its model: Claude Code agents wear a terracotta hoodie;
+OpenCode agents wear their model's outfit (Qwen, DeepSeek, Gemma, Llama,
+Mistral, Nemotron, NuExtract, GLM), and anything else a plain grey tee. Who the
+person is (hair, skin, glasses, hats) is separate from the model: each outfit
+comes with six different people.
+
+## Install
+
+Use Herdr 0.1.21 or newer. From the root of the checkout, run the commands for
+your OS. They stop if the mod is already installed.
+
+**macOS / Linux**
+
+```sh
+test ! -e ~/.config/herdr-app/mods/office-rooms && mkdir -p ~/.config/herdr-app/mods/office-rooms && cp -R office-rooms/main.js office-rooms/mod.json office-rooms/assets.js office-rooms/assets ~/.config/herdr-app/mods/office-rooms/
+```
+
+**Windows (PowerShell)**
+
+```powershell
+$dest = "$env:USERPROFILE\.config\herdr-app\mods\office-rooms"
+if (Test-Path $dest) { throw "office-rooms is already installed" }
+New-Item -ItemType Directory -Path $dest | Out-Null
+Copy-Item office-rooms\main.js, office-rooms\mod.json, office-rooms\assets.js -Destination $dest
+Copy-Item office-rooms\assets -Destination $dest -Recurse
+```
+
+## Setup
+
+Add a block to your layout where the strip should go, for example in the column
+with your terminals:
+
+```json
+{
+  "id": "office-rooms",
+  "type": "block",
+  "content": { "mod": "office-rooms" },
+  "size": { "px": 200 },
+  "min": 140,
+  "max": 400
+}
+```
+
+The scene is 66 art pixels tall and is drawn at 3 px per art pixel when it fits
+(about 200 px tall and wide enough for every room), else at 2 px. A taller block
+shows more wall above the rooms. When the rooms don't fit the width at 2 px,
+the strip is cut off on the right.
+
+Room colors come from the shared `space.colors` key that a spaces sidebar mod
+sets (as [Spaces with their agents](../spaces-agents/README.md) does); without
+it each space gets a color from its ID.
+
+OpenCode models come from the shared `opencode.models` key that [Spaces with
+their agents](../spaces-agents/README.md) writes. Without that mod, OpenCode
+agents wear the plain tee. Herdr doesn't say which model a Claude Code agent
+runs, so all of them wear the Claude hoodie.
+
+To dress another model in one of the outfits, give the block an `outfits` prop:
+part of the model's name (case ignored) to an outfit, tried before the built-in
+matches.
+
+```json
+"content": { "mod": "office-rooms", "props": { "outfits": { "my-model": "scarf" } } }
+```
+
+Outfits: `plain`, `claude`, `qwen4`, `qwen3.6`, `qwen3.8`, `deepseek-v4`,
+`deepseek-v4.1`, `gemma`, `scarf` (green hoodie and pink scarf, matched by no
+model), `llama`, `mistral`, `nemotron`, `nuextract`, `glm`.
+
+## The pictures
+
+Everything is drawn as text grids in Python: people in `tools/characters.py`
+(layers for legs, torso and outfit, head with face and identity, and arms, so a
+new animation is drawn once for everyone), furniture in
+`tools/build-assets.py`. To rebuild `assets/` and `assets.js` after changing
+them (Python 3 with Pillow, WebP support included):
+
+```sh
+python3 office-rooms/tools/build-assets.py
+```
+
+Each picture is written at 4x and 6x, so it is drawn pixel for pixel at 2 or 3
+px per art pixel on a 2x display.
+
+## Verify
+
+```sh
+herdr-app check office-rooms
+```
+
+Then watch the strip: a room appears for each space with agents; leave an agent
+idle and it walks to the waiting room; give it work and it walks back. Tested
+on macOS only, with agents on one other machine for the annex. The mod uses
+only Herdr's own API and its own files, with no paths or commands of its own,
+so nothing should differ on Windows or Linux, but it wasn't tried there.
