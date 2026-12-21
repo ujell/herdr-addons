@@ -6,6 +6,8 @@ import { agents, terminals, panes, focused, spaces, run, theme, shared, setShare
 import { childViewers, machineOf, matchJobs, modelLabel, readJobs, terminalModel, terminalSession } from "./opencode.js";
 
 const NO_JOBS = { jobs: [], records: {}, sessions: [], active: null };
+// Shared key: { [parent terminal address]: [{ id, title, agent, status }] }.
+const SUBAGENTS = "opencode.subagents";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -110,6 +112,7 @@ export default class Agents extends View {
         }));
         this.oc = new Map(results.map(r => [r.machine, r.data]));
         this.ocErrors = results.filter(r => r.error).map(r => r.machine);
+        this.publish();
       }
       finally { this.ocLoading = false; cx.notify(); }
     });
@@ -258,6 +261,20 @@ export default class Agents extends View {
       .when(job.outcome === "failed", el => el.child(div().text_size(10).text_color(t.blocked).child("Failed")))
       .when(job.outcome === "succeeded", el => el.child(div().text_size(10).text_color(t.dim).child("Done")))
       .child(this.status(t, { status: job.status }, true));
+  }
+
+  // Other mods (the office) show the subagents too: parent terminal address -> its
+  // subagents, written only when that changes so shared state isn't rewritten every poll.
+  publish() {
+    const out = {};
+    for (const [machine, d] of this.oc) {
+      for (const [address, jobs] of matchJobs(d.jobs, d.sessions, d.records, agents(), d.active, machine))
+        out[address] = jobs.map(j => ({ id: j.id, title: j.title, agent: j.agent ?? null, status: j.status }));
+    }
+    const text = JSON.stringify(out);
+    if (text === this.published) return;
+    this.published = text;
+    setShared(SUBAGENTS, out);
   }
 
   ocFor(address) {

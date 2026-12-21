@@ -24,6 +24,11 @@ avoid sending prompts or interrupting the subagent unless you intend to.
 Compact badges show the model reported by each OpenCode session; hover for the
 full provider and model ID. A badge is omitted when the model is unavailable.
 
+The matched subagents are also shared with other mods under the
+`opencode.subagents` key (parent terminal address → its subagents' id, title,
+agent and status), written only when they change. The [Office](../office/README.md)
+mod draws them as animals.
+
 ## Install
 
 Use Herdr 0.1.21 or newer and OpenCode V2. From the root of the checkout, run
