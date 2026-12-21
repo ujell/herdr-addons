@@ -8,7 +8,7 @@
 // they work. An agent's clothes say which model it runs.
 // Hover anyone to see what they're on; click them to go to their terminal.
 import { View, div, image } from "gpui-kit";
-import { agents, spaces, shared, run, props } from "herdr";
+import { agents, spaces, shared, setShared, run, props } from "herdr";
 import { SIZE, PEOPLE_PER_OUTFIT } from "./assets.js";
 
 // The scene, in art pixels (u). It is drawn at S px per u, 2 or 3.
@@ -41,6 +41,11 @@ const POTS = ["pot-tall", "pot-cactus", "pot-flowers", "floor-lamp", "plant"];
 const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit"]); // animated: .webp
 const WAIT_EXTRA = 60;       // room the waiting room gets beyond what it needs, before a garden
 const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
+const STARTED = "opencode.started";   // OpenCode sessions' start, from the spaces mod
+const SEEN = "office-rooms.seen";      // when this office first saw each other agent
+// Minutes into a session at which the desk gets messier: papers, a mug, books
+// and a phone, a folder under the books.
+const CLUTTER_AT = [20, 60, 120, 240];
 const MONO = "Geist Mono";   // Herdr's own monospace font, for the boards
 const BREAK_MS = 12000;      // how often someone on a break may get up for something else
 const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
@@ -229,10 +234,39 @@ export default class OfficeRooms extends View {
     this.doorOpen = props()?.demo?.doorOpen === true ? "local" : null; // whose door is open; the demo can open ours
     // Follow the sun: look again every minute, and redraw when the light changed.
     this.dark = darkness();
+    // How long each agent's session has run, for the clutter on its desk.
+    this.seen = { ...(shared(SEEN) ?? {}) };
+    this.clutterKey = "";
+    cx.timer.after(0, (cx) => this.track(cx));
     cx.timer.every(60000, (cx) => {
       const dark = darkness();
       if (Math.abs(dark - this.dark) > 0.01) { this.dark = dark; cx.notify(); }
+      this.track(cx);
     });
+  }
+
+  // When each agent was first seen (kept in shared, so a restart doesn't tidy
+  // every desk); redraw when someone's desk gets messier.
+  track(cx) {
+    const all = [...agents(), ...demo().agents];
+    const live = new Set(all.map((a) => a.address));
+    let changed = false;
+    for (const a of all) if (!this.seen[a.address]) { this.seen[a.address] = Date.now(); changed = true; }
+    for (const k of Object.keys(this.seen)) if (!live.has(k)) { delete this.seen[k]; changed = true; }
+    if (changed) setShared(SEEN, { ...this.seen });
+    const key = all.map((a) => `${a.address}:${this.clutterOf(a)}`).join(",");
+    if (key !== this.clutterKey) { this.clutterKey = key; cx.notify(); }
+  }
+
+  // 0 to 4: how messy the agent's desk is, by how long its session has run (an
+  // OpenCode session's own start, else when the office first saw the agent; a
+  // demo agent may give "age" in minutes).
+  clutterOf(a) {
+    const now = Date.now();
+    const started = Number.isFinite(a.age) ? now - a.age * 60000
+      : (shared(STARTED) ?? {})[a.address] ?? this.seen?.[a.address] ?? now;
+    const minutes = (now - started) / 60000;
+    return CLUTTER_AT.filter((m) => minutes >= m).length;
   }
 
   // Pictures are 4x or 6x: one art pixel is S logical px, 2S physical on a 2x display.
@@ -564,6 +598,21 @@ export default class OfficeRooms extends View {
           .text_color(big === null ? "#ffb84a" : "#ff9a3c").whitespace_nowrap(),
       ]);
 
+    // The desk's clutter: papers, later books (on a folder), a mug and a phone.
+    // On a laptop desk the mug and phone go right of it; with a monitor on the
+    // right, they go in the middle.
+    const clutter = (a, cxU, screen) => {
+      const level = this.clutterOf(a);
+      const out = [];
+      if (level >= 4) out.push(this.img("clutter-folder", cxU - 17, DESK_TOP - 3));
+      if (level >= 3) out.push(this.img("clutter-books", cxU - 16, DESK_TOP - (level >= 4 ? 7 : 5)));
+      else if (level >= 1) out.push(this.img("clutter-papers", cxU - 17, DESK_TOP - 3));
+      const [mugX, phoneX] = screen === "monitor" ? [cxU - 6, cxU] : [cxU + 8, cxU + 9];
+      if (level >= 2) out.push(this.img("clutter-mug", mugX, DESK_TOP - 4));
+      // Beside a laptop the phone lies in front of the mug, to stay on the desk.
+      if (level >= 3) out.push(this.img("clutter-phone", phoneX, screen === "monitor" ? DESK_TOP - 1 : DESK_TOP));
+      return { items: out, level };
+    };
     // A small sticker on the desk's front with who provides the agent's model.
     const providerTag = (a, cxU) => {
       const name = providerOf(a);
@@ -592,9 +641,11 @@ export default class OfficeRooms extends View {
           .cursor_pointer().tooltip(`${a.space_name} · ${a.tab_name || `tab ${a.tab_index}`}`)
           .on_click(() => openTab(a)).child(image(this.pic("desk")).size_full()));
         desks.push(providerTag(a, d.cx));
-        // Flowers on some desks.
+        const mess = clutter(a, d.cx, "laptop");
+        desks.push(...mess.items);
+        // Flowers on some desks, until the mug needs the room.
         const h = hashOf(a.address);
-        if (h % 3 === 0) desks.push(this.img(VASES[(h >>> 3) % VASES.length], d.cx + 9, DESK_TOP - 10));
+        if (h % 3 === 0 && mess.level < 2) desks.push(this.img(VASES[(h >>> 3) % VASES.length], d.cx + 9, DESK_TOP - 10));
         const here = this.spot[a.address] === "desk" && !this.trip[a.address];
         if (here) {
           desks.push(this.img(a.status === "working" ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
@@ -712,6 +763,7 @@ export default class OfficeRooms extends View {
           desks.push(st.screen === "monitor" ? this.img(on ? "monitor-on" : "monitor-off", d.cx + 5, DESK_TOP - 10)
             : this.img(on ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
           desks.push(providerTag(a, d.cx));
+          desks.push(...clutter(a, d.cx, st.screen).items);
           if (a.status === "blocked") over.push(this.bobbing("bubble-alert", d.cx + 6, 1, 1, 700));
         });
       }

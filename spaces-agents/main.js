@@ -90,6 +90,8 @@ export function tone(t, status) {
 const SUBAGENTS = "opencode.subagents";
 // Each OpenCode terminal's model ("provider/model"), for the office rooms' outfits.
 const MODELS = "opencode.models";
+// When each OpenCode terminal's session started (ms), for the office's desks.
+const STARTED = "opencode.started";
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 // The most urgent of some statuses, idle not counting.
 const urgent = (statuses) => statuses.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
@@ -303,13 +305,20 @@ export default class Spaces extends View {
       this.published = text;
       setShared(SUBAGENTS, out);
     }
-    const models = {};
+    const models = {}, started = {};
     for (const a of agents()) {
       if (!isOpencode(a)) continue;
       const d = this.ocFor(a.address);
       const m = terminalModel(a.address, d.records, d.sessions);
       const full = [m?.providerID, m?.id].filter(Boolean).join("/");
       if (full) models[a.address] = full;
+      const created = terminalSession(a.address, d.records, d.sessions)?.time?.created;
+      if (Number.isFinite(created)) started[a.address] = created;
+    }
+    const startedText = JSON.stringify(started);
+    if (startedText !== this.publishedStarted) {
+      this.publishedStarted = startedText;
+      setShared(STARTED, started);
     }
     const modelText = JSON.stringify(models);
     if (modelText !== this.publishedModels) {

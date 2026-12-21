@@ -70,6 +70,21 @@ def desk(width=32):
     return sprite(grid, {"h": "#f6dcae", "t": "#ecc892", "T": "#c99a62", "f": "#d6a86f", "F": "#b88a54"})
 
 
+def clutter(kind):
+    """What piles up on a desk over a long session."""
+    grids = {
+        "papers": (["..wwwwww", ".Wwwwwwww", "WWWWWWWW."], {"w": "#fbfaf6", "W": "#d8d4ca"}),
+        "mug": (["mmmm.", "mmmmm", "mmmmm", "mmm.."], {"m": "#e86a6a"}),
+        "books": (["rrrrrrrr", "bbbbbbb.", ".yyyyyyy", "gggggggg"],
+                  {"r": "#e0504a", "b": "#4a6cc0", "y": "#f2c84b", "g": "#5fb86a"}),
+        "phone": (["kkkkk", "kuukk"], {"k": "#2b2d36", "u": "#7fe0ff"}),
+        "folder": ([".ff......", "fffffffff", "fffffffff"], {"f": "#e8c070"}),
+    }
+    rows, colors = grids[kind]
+    width = max(len(r) for r in rows)
+    return sprite([r.ljust(width, ".") for r in rows], colors)
+
+
 def chair_back(color):
     grid = ["..aaaaaaaaaaaa..", ".aaaaaaaaaaaaaa."] + ["a" * 16] * 4 + ["A" * 16] * 4
     return sprite(grid, {"a": tint(color, 0.25), "A": tint(color, 0.05)})
@@ -781,6 +796,8 @@ def main():
 
     # Furniture.
     save_still("desk", desk(), sizes)
+    for kind in ("papers", "mug", "books", "phone", "folder"):
+        save_still(f"clutter-{kind}", clutter(kind), sizes)
     for key, color in MARK.items():
         save_still(f"chair-{key}", chair_back(color), sizes)
     save_still("laptop-off", laptop(False), sizes)

@@ -36,7 +36,15 @@ An agent's clothes show its model: Claude Code agents wear a terracotta hoodie;
 OpenCode agents wear their model's outfit (Qwen, DeepSeek, Gemma, Llama,
 Mistral, Nemotron, NuExtract, GLM), and anything else a plain grey tee. Who the
 person is (hair, skin, glasses, hats) is separate from the model: each outfit
-comes with six different people. A sticker on each desk names who provides the
+comes with six different people.
+
+Desks fill up over a long session: papers after 20 minutes, a mug after an
+hour, books and a phone after two, a folder under the books after four (and
+the desk's flowers make way). An OpenCode session's start comes from the
+shared `opencode.started` key that [Spaces with their
+agents](../spaces-agents/README.md) writes; for other agents it's when the
+office first saw them, kept in the shared `office-rooms.seen` key so a restart
+doesn't tidy every desk. A demo agent can give its `age` in minutes. A sticker on each desk names who provides the
 model: OpenCode's provider, or `anthropic` for Claude Code (hover it for the
 full model).
 
