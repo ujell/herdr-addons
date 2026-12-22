@@ -10,7 +10,7 @@
 import json
 import shutil
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageOps
 
 import characters as C
 
@@ -918,6 +918,14 @@ def dog(frame):
     return sprite(["".join(r) for r in g], DOG)
 
 
+def dog_walk(frame):
+    """The dog walking, facing right, legs a or b."""
+    g = ["..........Ddd.", ".........Dddkd.", "d........ddddn", ".d.......dddww", "..dddddddddd..",
+         "..dddddddddd..", "..ddddddddwd.."]
+    g += ["..d.d....d.d..", "..d.d....d.d.."] if frame == "a" else ["...dd....dd...", "..d..d..d..d.."]
+    return sprite(g, DOG)
+
+
 def doghouse(with_dog):
     g = ["......rr......", "....rrrrrr....", "..rrrrrrrrrr..", "rrrrrrrrrrrrrr", ".wwwwwwwwwwww.", ".wwwwkkkkwwww.",
          ".wwwkkkkkkwww.", ".wwwkkkkkkwww.", ".wwwkkkkkkwww.", ".wwwkkkkkkwww.", ".WWWkkkkkkWWW."]
@@ -941,6 +949,13 @@ def cat(frame):
     g = [r + "." * 2 for r in g]
     for t, y in tail:
         g[y] = g[y][:6] + t
+    return sprite(g, CAT)
+
+
+def cat_walk(frame):
+    """The cat walking along the fence, facing right, legs a or b."""
+    g = ["........c.c.", "c.......cccc", ".c......cecc", ".cccccccccc.", "..ccccccccc."]
+    g += ["..c.c...c.c."] if frame == "a" else ["...cc...cc.."]
     return sprite(g, CAT)
 
 
@@ -1065,11 +1080,24 @@ def main():
         save_still(f"tulips-{name}", tulips(color), sizes)
     save_still("sunflower", sunflower(), sizes)
     save_still("daisies", daisies(), sizes)
-    save_anim("dog", [dog("a"), dog("b")], 220, sizes)
+    # Sitting and walking, facing right (-r) and left (-l). Sitting, the dog wags now
+    # and then; the cat flicks its tail slowly.
+    flip = lambda frames: [ImageOps.mirror(f) for f in frames]
+    sit = [dog("a")] * 6 + [dog("b"), dog("a"), dog("b")]
+    save_anim("dog-r", sit, 260, sizes)
+    save_anim("dog-l", flip(sit), 260, sizes)
+    walk = [dog_walk("a"), dog_walk("b")]
+    save_anim("dog-walk-r", walk, 180, sizes)
+    save_anim("dog-walk-l", flip(walk), 180, sizes)
     save_still("dog-sleep", dog("sleep"), sizes)
     save_still("doghouse", doghouse(False), sizes)
     save_still("doghouse-dog", doghouse(True), sizes)
-    save_anim("cat", [cat("a"), cat("a"), cat("b"), cat("b")], 500, sizes)
+    sit = [cat("a")] * 4 + [cat("b")] * 4
+    save_anim("cat-r", sit, 500, sizes)
+    save_anim("cat-l", flip(sit), 500, sizes)
+    walk = [cat_walk("a"), cat_walk("b")]
+    save_anim("cat-walk-r", walk, 200, sizes)
+    save_anim("cat-walk-l", flip(walk), 200, sizes)
     save_still("cat-sleep", cat("sleep"), sizes)
     save_anim("rabbit", [rabbit("a"), rabbit("a"), rabbit("a"), rabbit("b"), rabbit("a"), rabbit("b")], 260, sizes)
     save_still("hedgehog", hedgehog(), sizes)
@@ -1077,7 +1105,8 @@ def main():
     save_anim("butterfly-b", [butterfly("a", "#f48ab8"), butterfly("b", "#f48ab8")], 160, sizes)
     save_still("grass-path", grass_path(), sizes)
     save_anim("bird-fly", [bird("up"), bird("down")], 160, sizes)
-    save_anim("bird-sit", [bird("sit"), bird("sit"), bird("sit"), bird("peck"), bird("sit"), bird("peck")], 300, sizes)
+    # Perched on a tree: mostly still, a look down now and then.
+    save_anim("bird-sit", [bird("sit")] * 12 + [bird("peck"), bird("sit"), bird("sit"), bird("peck")], 300, sizes)
     save_still("bird-sleep", bird("sit"), sizes)
     save_still("street-lamp", street_lamp(False), sizes)
     save_still("street-lamp-on", street_lamp(True), sizes)

@@ -38,7 +38,7 @@ const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flo
   .map((k) => `picture-${k}`);
 const DECOS = ["clock", "shelf", "calendar", "cork", "hanging", "rocket"].map((k) => `deco-${k}`);
 const POTS = ["pot-tall", "pot-cactus", "pot-flowers", "floor-lamp", "plant"];
-const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit", "dog", "cat", "rabbit", "butterfly-a", "butterfly-b", "janitor-walk", "janitor-idle"]); // animated: .webp
+const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit", "dog-r", "dog-l", "dog-walk-r", "dog-walk-l", "cat-r", "cat-l", "cat-walk-r", "cat-walk-l", "rabbit", "butterfly-a", "butterfly-b", "janitor-walk", "janitor-idle"]); // animated: .webp
 const FLOWERS = ["bush", "bush-pink", "bush-yellow", "pot-flowers", "tulips-red", "tulips-yellow", "tulips-purple", "tulips-pink", "sunflower", "daisies"];
 const WAIT_EXTRA = 60;       // room the waiting room gets beyond what it needs, before a garden
 const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
@@ -288,6 +288,9 @@ export default class OfficeRooms extends View {
     // On a break, now and then someone gets up and goes to a free place at
     // another station: from the sofa to the coffee machine, and so on.
     cx.timer.every(BREAK_MS, (cx) => this.wander(cx));
+    // Now and then something in the garden moves: a bird flies to another tree,
+    // the dog or the cat walks somewhere else.
+    cx.timer.every(6000, (cx) => this.stir(cx));
     this.doorOpen = props()?.demo?.doorOpen === true ? "local" : null; // whose door is open; the demo can open ours
     // Follow the sun: look again every minute, and redraw when the light changed.
     this.dark = darkness();
@@ -554,6 +557,43 @@ export default class OfficeRooms extends View {
     t.dur = Math.max(40, Math.hypot(to.x - from.x, to.y - from.y) / t.speed);
     t.target = to;
     cx.timer.after(t.dur, (cx) => this.step(addr, cx));
+    cx.notify();
+  }
+
+  // One move in the garden, sometimes: positions are in u from the garden's start.
+  stir(cx) {
+    const g = this.garden, pets = this.pets;
+    if (!g || !pets || g.night) return;
+    const r = Math.random();
+    const done = (thing, dur) => cx.timer.after(dur, (cx) => { thing.moving = false; cx.notify(); });
+    if (r < 0.18 && !g.wet && g.spots.length > pets.birds.length) {
+      const still = pets.birds.filter((b) => !b.moving);
+      if (!still.length) return;
+      const b = still[Math.floor(Math.random() * still.length)];
+      const taken = new Set(pets.birds.map((x) => x.spot));
+      const free = g.spots.map((_, i) => i).filter((i) => !taken.has(i));
+      const to = free[Math.floor(Math.random() * free.length)];
+      const a = g.spots[b.spot], c = g.spots[to];
+      const dur = Math.max(400, Math.hypot(c.x - a.x, c.y - a.y) / 0.05);
+      Object.assign(b, { spot: to, moving: true, dur, dir: c.x >= a.x ? 1 : -1 });
+      done(b, dur);
+    } else if (r < 0.32 && !g.wet && !g.dogInside && !pets.dog.moving) {
+      const d = pets.dog;
+      const to = Math.random() < 0.4 ? g.dogHome : g.dogMin + Math.random() * (g.dogMax - g.dogMin);
+      if (Math.abs(to - d.x) < 6) return;
+      const dur = Math.abs(to - d.x) / 0.02;
+      Object.assign(d, { dir: to > d.x ? 1 : -1, x: Math.round(to), moving: true, dur });
+      done(d, dur);
+    } else if (r < 0.42 && !g.wet && !pets.cat.moving) {
+      const c = pets.cat;
+      const seg = g.catSegs.find(([a, b]) => c.x >= a && c.x <= b);
+      if (!seg) return;
+      const to = seg[0] + Math.random() * (seg[1] - seg[0]);
+      if (Math.abs(to - c.x) < 6) return;
+      const dur = Math.abs(to - c.x) / 0.015;
+      Object.assign(c, { dir: to > c.x ? 1 : -1, x: Math.round(to), moving: true, dur });
+      done(c, dur);
+    } else return;
     cx.notify();
   }
 
@@ -1007,6 +1047,7 @@ export default class OfficeRooms extends View {
 
     // The garden: outside our brick wall, sky over a fence, grass, a stepping-stone
     // path, trees and bushes, a lamp, birds on the fence and, by day, in the air.
+    this.garden = null; // nothing to stir without a garden
     if (gardenW) {
       const sceneTop = -Math.ceil(this.oy / S);
       const g0 = gardenX, g1 = gardenX + gardenW;
@@ -1071,25 +1112,58 @@ export default class OfficeRooms extends View {
       const freeX = (w) => { // a spot on the grass in front, picked by the seed
         return g0 + 6 + Math.floor(rnd() * Math.max(1, gardenW - w - 30));
       };
-      if (doghouseX !== null) {
-        const inside = night || wet;
-        back.push(this.img(inside ? "doghouse-dog" : "doghouse", doghouseX, 47 - SIZE.doghouse[1]));
-        if (!inside) back.push(this.img("dog", doghouseX + SIZE.doghouse[0] + 2, 49 - SIZE.dog[1]));
-      } else if (!wet) {
-        const dx = freeX(SIZE.dog[0]);
-        back.push(this.img(night ? "dog-sleep" : "dog", dx, 49 - SIZE[night ? "dog-sleep" : "dog"][1]));
+      // A thing that walks or flies: its id stays, so it glides to where it goes.
+      const mover = (id, name, xu, yu, dur, tip) => {
+        const [w, h] = SIZE[name];
+        return div().id(id).absolute().left(this.ox + xu * S).top(this.oy + yu * S).w(w * S).h(h * S)
+          .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
+          .tooltip(tip).child(image(this.pic(name)).size_full());
+      };
+      // Where they may go, kept for stir(): u from the garden's start.
+      const trees = plants.filter((p) => p.kind.startsWith("tree")).map((p) => ({ ...p, w: SIZE[p.kind][0] }));
+      const spots = trees.flatMap((p) => {
+        const top = 47 - SIZE[p.kind][1];
+        return p.kind === "tree-big" ? [{ x: p.x - g0 + 6, y: top - 4 }, { x: p.x - g0 + 16, y: top - 3 }]
+          : [{ x: p.x - g0 + 5, y: top - 4 }];
+      });
+      const catSegs = [];
+      let from = 4;
+      for (const t of [...trees].sort((a, b) => a.x - b.x)) {
+        const end = t.x - g0 - 14;
+        if (end - from >= 12) catSegs.push([from, end]);
+        from = Math.max(from, t.x - g0 + t.w + 2);
       }
-      // The cat sits where no tree hides the fence.
-      const trees = plants.filter((p) => p.kind.startsWith("tree")).map((p) => [p.x - 2, p.x + SIZE[p.kind][0] + 2]);
-      let catX = null;
-      for (let x = g0 + Math.floor(gardenW * 0.5); x < g1 - 24 && catX === null; x += 4) {
-        if (!trees.some(([a, b]) => x + 12 > a && x < b)) catX = x;
+      if (gardenW - 30 - from >= 12) catSegs.push([from, gardenW - 30]);
+      const dogHome = doghouseX !== null ? doghouseX - g0 + SIZE.doghouse[0] + 2 : Math.round(gardenW * 0.3);
+      this.garden = {
+        spots, catSegs, dogHome, dogMin: 4, dogMax: Math.max(5, gardenW - 34),
+        night, wet, dogInside: doghouseX !== null && (night || wet),
+      };
+      if (!this.pets) {
+        const seg = catSegs.reduce((m, s) => (!m || s[1] - s[0] > m[1] - m[0] ? s : m), null);
+        this.pets = { dog: { x: dogHome, dir: 1 }, cat: { x: seg ? Math.round((seg[0] + seg[1]) / 2) : 4, dir: -1 }, birds: [] };
       }
-      if (!wet && catX !== null) {
-        const catPic = night ? "cat-sleep" : "cat";
-        back.push(this.img(catPic, catX, WALL_H - 11 - SIZE[catPic][1] + 2));
+      const pets = this.pets;
+      pets.dog.x = Math.min(Math.max(pets.dog.x, 4), Math.max(5, gardenW - 34));
+      if (!catSegs.some(([a, b]) => pets.cat.x >= a && pets.cat.x <= b) && catSegs.length) pets.cat.x = catSegs[0][0];
+
+      if (doghouseX !== null) back.push(this.img(this.garden.dogInside ? "doghouse-dog" : "doghouse", doghouseX, 47 - SIZE.doghouse[1]));
+      if (!this.garden.dogInside && !(wet && doghouseX === null)) {
+        const d = pets.dog, side = d.dir > 0 ? "r" : "l";
+        const name = night ? "dog-sleep" : d.moving ? `dog-walk-${side}` : `dog-${side}`;
+        back.push(mover("dog", name, g0 + d.x, 49 - SIZE[name][1], d.moving ? d.dur : 1, "The office dog"));
       }
-      if (!wet && !night && gardenW >= 150) back.push(this.img("rabbit", freeX(SIZE.rabbit[0]), 49 - SIZE.rabbit[1]));
+      if (!wet && catSegs.length) {
+        const c = pets.cat, side = c.dir > 0 ? "r" : "l";
+        const name = night ? "cat-sleep" : c.moving ? `cat-walk-${side}` : `cat-${side}`;
+        back.push(mover("cat", name, g0 + c.x, WALL_H - 11 - SIZE[name][1] + 2, c.moving ? c.dur : 1, "The cat"));
+      }
+      if (!wet && !night && gardenW >= 150) {
+        // Not where the dog sits.
+        let rx = freeX(SIZE.rabbit[0]);
+        for (let k = 0; k < 6 && Math.abs(rx - (g0 + dogHome)) < 24; k++) rx = freeX(SIZE.rabbit[0]);
+        back.push(this.img("rabbit", rx, 49 - SIZE.rabbit[1]));
+      }
       if (!wet && night && gardenW >= 100) back.push(this.img("hedgehog", freeX(SIZE.hedgehog[0]), 49 - SIZE.hedgehog[1]));
       if (!wet && !night && weather !== "fog") {
         for (let k = 0; k < (gardenW >= 120 ? 2 : 1); k++) {
@@ -1104,25 +1178,27 @@ export default class OfficeRooms extends View {
       }
       back.push(this.img(lit ? "street-lamp-on" : "street-lamp", g1 - 12, 47 - SIZE["street-lamp"][1]));
       if (lit) glows.push(this.img("glow-pool", g1 - 24, 44));
-      // Birds on the fence: pecking by day, asleep at night.
-      const birds = Math.min(3, Math.floor(gardenW / 50));
-      for (let k = 0; k < birds; k++) {
-        const bx = g0 + 10 + Math.floor(rnd() * (gardenW - 24));
-        if (catX !== null && !wet && Math.abs(bx - catX) < 16) continue; // not on the cat
-        back.push(this.img(dark >= 0.75 ? "bird-sleep" : "bird-sit", bx, WALL_H - 11 - SIZE["bird-sit"][1] + 2));
+      // Birds in the trees: still, a look down now and then, asleep at night; now
+      // and then one flies to another tree (see stir).
+      const birdCount = Math.min(3, Math.floor(gardenW / 50), spots.length);
+      while (pets.birds.length > birdCount) pets.birds.pop();
+      const takenSpots = new Set();
+      for (const b of pets.birds) {
+        if (b.spot >= spots.length || takenSpots.has(b.spot)) b.spot = -1;
+        else takenSpots.add(b.spot);
       }
-      if (dark < 0.75 && !FALLING.has(weather)) {
-        // Flying ones cross the garden and back, bobbing as they flap.
-        for (let k = 0; k < Math.min(2, birds); k++) {
-          const [bw, bh] = SIZE["bird-fly"];
-          const y = -TOP_BAND + 2 + k * 9;
-          const period = 9000 + k * 3700;
-          back.push(this.box(g0, y, gardenW, bh + 4).overflow_hidden().child(
-            div().absolute().top(0).w(bw * S).h((bh + 4) * S).loop("left", { from: 0, to: (gardenW - bw) * S, period })
-              .child(image(this.pic("bird-fly")).absolute().left(0).w(bw * S).h(bh * S)
-                .loop("top", { from: 0, to: 4 * S, period: 1300 + k * 400 }))));
-        }
+      for (const b of pets.birds) if (b.spot < 0) { b.spot = spots.findIndex((_, i) => !takenSpots.has(i)); takenSpots.add(b.spot); }
+      while (pets.birds.length < birdCount) {
+        let i = Math.floor(rnd() * spots.length);
+        while (takenSpots.has(i)) i = (i + 1) % spots.length;
+        takenSpots.add(i);
+        pets.birds.push({ spot: i, dir: 1 });
       }
+      pets.birds.forEach((b, k) => {
+        const at = spots[b.spot];
+        const name = b.moving && !night ? "bird-fly" : night ? "bird-sleep" : "bird-sit";
+        back.push(mover(`bird-${k}`, name, g0 + at.x, at.y + (b.moving ? 0 : 7 - SIZE[name][1]), b.moving ? b.dur : 1, "A bird"));
+      });
       // Rain or snow falling over all of it; fog in front.
       if (FALLING.has(weather)) {
         back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(this.oy + ROOM_FLOOR * S).overflow_hidden()

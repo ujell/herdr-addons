@@ -21,10 +21,11 @@ the space's color, with a desk per agent.
   Click the door for a key to each.
 - With few agents the office stays small: the waiting room takes a little of
   the spare width, and the rest becomes a garden behind a brick wall, with
-  trees, bushes, tulips, daisies and a sunflower, a lamp, and birds on the
-  fence and in the sky (asleep at night). A dog sits by its house (inside it
-  at night or in bad weather), a cat on the fence; by day a rabbit and
-  butterflies, at night a hedgehog. Rain and snow send them in. Too little
+  trees, bushes, tulips, daisies and a sunflower, a lamp, and birds perched
+  in the trees (asleep at night). A dog sits by its house (inside it at night
+  or in bad weather), a cat on the fence; by day a rabbit and butterflies, at
+  night a hedgehog. Now and then a bird flies to another tree, the dog wanders
+  off and back, or the cat walks along the fence. Rain and snow send them in. Too little
   room for one, and there's no garden.
 - In a corner left of the rooms stands a bin. When you close an agent, the
   mess on its desk goes in it: the messier the desk, the more. It fills up and
