@@ -1,0 +1,14 @@
+{
+  "place": "none",
+  "title": "ujell's mod set",
+  "overlay": { "kind": "dialog", "width": 900 },
+  "palette": [
+    {
+      "title": "ujell's mod set",
+      "command": "mod.open",
+      "args": { "name": "mod-settings" },
+      "group": "Config",
+      "words": "mods settings welcome setup office gitea remote updates shortcuts"
+    }
+  ]
+}

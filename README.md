@@ -4,6 +4,7 @@ Mods for using Herdr with OpenCode V2, plus a Gitea issue browser and a pixel-ar
 
 | Mod | What it does |
 |---|---|
+| [ujell's mod set](mod-settings/README.md) | A welcome page and one settings panel for all the mods below. |
 | [OpenCode Config](opencode-config/README.md) | Opens a dialog for editing OpenCode providers, models, permissions, and agents in JSON or JSONC. |
 | [Spaces with their agents](spaces-agents/README.md) | The Spaces panel with each space’s agents, sub-agents and OpenCode subagents listed beneath it. |
 | [Gitea issues](gitea/README.md) | Tab-bar button and read-only dialog for the open issues of the current space’s Gitea repository. |

@@ -1,0 +1,161 @@
+import { test } from "node:test";
+import { strict as assert } from "node:assert";
+import { addMod, bindKey, blockOf, hasToken, keyOf, pathTo, propsOf, readHost, readKey, readLocation, removeMod, setProps, statusOf, withToken } from "../model.js";
+
+const layout = () => ({
+  id: "root", type: "row", children: [
+    { id: "sidebar", type: "column", children: [
+      { id: "spaces", type: "block", content: { mod: "spaces" } },
+      { id: "sidebar-footer", type: "block", content: { mod: "sheet-side", props: { part: "foot" } }, size: { px: 32 } },
+    ] },
+    { id: "work", type: "column", children: [
+      { id: "tabs", type: "block", content: { mod: "tabs" }, size: { px: 42 }, window_drag: true },
+      { id: "body", type: "row", children: [{ id: "main", type: "block", content: { tab: "active" } }] },
+      { id: "status", type: "block", content: { mod: "workspace-status" }, size: { px: 28 } },
+    ] },
+  ],
+});
+const ids = (node) => node.children.map((c) => c.id);
+const at = (tree, id) => pathTo(tree, (n) => n.id === id)?.at(-1);
+
+test("adds each mod where it belongs", () => {
+  const tree = layout();
+  for (const mod of ["spaces-agents", "office-rooms", "gitea", "mod-updates", "remote-clients", "mod-settings"]) {
+    assert.equal(addMod(tree, mod), null, mod);
+  }
+  assert.equal(at(tree, "spaces").content.mod, "spaces-agents");
+  assert.deepEqual(ids(at(tree, "work")), ["tabs-row", "office-rooms", "body", "status-row"]);
+  assert.deepEqual(ids(at(tree, "tabs-row")), ["tabs", "mod-settings", "mod-updates", "gitea-toggle"]);
+  assert.deepEqual(at(tree, "tabs-row").size, { px: 42 });
+  assert.equal(at(tree, "tabs").size, undefined);
+  assert.equal(at(tree, "tabs").window_drag, true);
+  assert.deepEqual(ids(at(tree, "status-row")), ["status", "remote-clients"]);
+  assert.deepEqual(propsOf(tree, "remote-clients"), { border: true });
+});
+
+test("adding twice changes nothing", () => {
+  const tree = layout();
+  addMod(tree, "gitea");
+  const once = JSON.stringify(tree);
+  addMod(tree, "gitea");
+  assert.equal(JSON.stringify(tree), once);
+});
+
+test("taking every mod out again leaves the layout as it was", () => {
+  const tree = layout(), mods = ["spaces-agents", "office-rooms", "gitea", "mod-updates", "remote-clients"];
+  mods.forEach((m) => addMod(tree, m));
+  mods.forEach((m) => removeMod(tree, m));
+  assert.deepEqual(tree, layout());
+});
+
+test("a mod comes back with its settings", () => {
+  const tree = layout();
+  addMod(tree, "gitea");
+  setProps(tree, "gitea", { hosts: ["gitea.example.com"] });
+  const kept = removeMod(tree, "gitea");
+  assert.equal(blockOf(tree, "gitea"), null);
+  addMod(tree, "gitea", kept);
+  assert.deepEqual(propsOf(tree, "gitea"), { role: "toggle", hosts: ["gitea.example.com"] });
+});
+
+test("a mod comes back to its old place", () => {
+  const tree = layout(), mods = ["spaces-agents", "office-rooms", "gitea", "mod-updates", "remote-clients", "mod-settings"];
+  mods.forEach((m) => addMod(tree, m));
+  const before = JSON.stringify(tree);
+  for (const mod of mods) {
+    addMod(tree, mod, removeMod(tree, mod));
+    assert.equal(JSON.stringify(tree), before, mod);
+  }
+  // Its old neighbor is gone: it goes where a new one would.
+  const was = removeMod(tree, "gitea");
+  removeMod(tree, "mod-updates");
+  assert.equal(addMod(tree, "gitea", was), null);
+  assert.deepEqual(ids(at(tree, "tabs-row")), ["tabs", "gitea-toggle", "mod-settings"]);
+});
+
+test("without a status bar,remote clients goes above the sidebar's footer", () => {
+  const tree = layout();
+  tree.children[1].children.pop();
+  assert.equal(addMod(tree, "remote-clients"), null);
+  assert.deepEqual(ids(at(tree, "sidebar")), ["spaces", "remote-clients", "sidebar-footer"]);
+});
+
+test("says what a layout lacks, and leaves it alone", () => {
+  const tree = { id: "root", type: "block", content: { mod: "win98" } };
+  for (const mod of ["spaces-agents", "office-rooms", "gitea", "remote-clients"]) assert.match(addMod(tree, mod), /This layout has no/);
+  assert.deepEqual(tree, { id: "root", type: "block", content: { mod: "win98" } });
+});
+
+test("empty props go, unknown ones stay", () => {
+  const tree = layout();
+  addMod(tree, "office-rooms");
+  setProps(tree, "office-rooms", { location: { lat: 1, lon: 2 }, demo: { only: true }, sky: "day" });
+  setProps(tree, "office-rooms", { location: undefined, sky: null });
+  assert.deepEqual(propsOf(tree, "office-rooms"), { demo: { only: true } });
+  setProps(tree, "office-rooms", { demo: {} });
+  assert.deepEqual(blockOf(tree, "office-rooms").content, { mod: "office-rooms" });
+  setProps(tree, "office-rooms", { border: false });
+  assert.deepEqual(propsOf(tree, "office-rooms"), { border: false });
+  assert.match(setProps(tree, "gitea", { hosts: ["a"] }), /Turn the mod on/);
+});
+
+test("reads hosts, pasted addresses included", () => {
+  assert.equal(readHost(" https://Gitea.example.com/team/project "), "gitea.example.com");
+  assert.equal(readHost("ssh://git@gitea.example.com:2222/a/b.git"), "gitea.example.com:2222");
+  assert.equal(readHost("gitea.example.com:8443"), "gitea.example.com:8443");
+  for (const bad of ["", "not a host", "-x", "https://"]) assert.equal(readHost(bad), null, bad);
+});
+
+test("reads locations", () => {
+  assert.deepEqual(readLocation("48,1", " 11.6 "), { location: { lat: 48.1, lon: 11.6 } });
+  assert.deepEqual(readLocation("", ""), { location: undefined });
+  assert.ok(readLocation("48", "").error);
+  assert.ok(readLocation("91", "0").error);
+  assert.ok(readLocation("0", "abc").error);
+});
+
+test("sets only the token's line", () => {
+  assert.equal(withToken(null, "abc"), "export GITEA_TOKEN=abc\n");
+  assert.equal(withToken("export OTHER=1", "abc"), "export OTHER=1\nexport GITEA_TOKEN=abc\n");
+  assert.equal(withToken("A=1\nGITEA_TOKEN='old'\nB=2\n", "new"), "A=1\nexport GITEA_TOKEN=new\nB=2\n");
+  assert.equal(withToken("A=1\r\nGITEA_TOKEN=old\r\nB=2\r\n", "new"), "A=1\r\nexport GITEA_TOKEN=new\r\nB=2\r\n");
+  for (const bad of ["", "a b", "a\nEVIL=1", "$(x)", "a'b"]) assert.equal(withToken("", bad), null, bad);
+  assert.equal(hasToken("export GITEA_TOKEN=abc\n"), true);
+  assert.equal(hasToken("export GITEA_TOKEN=\nA=1\n"), false);
+  assert.equal(hasToken("GITEA_TOKEN=\"\"\n"), false);
+  assert.equal(hasToken(null), false);
+});
+
+test("reads keys the way keys.json writes them", () => {
+  assert.equal(readKey("Shift+Ctrl+I"), "ctrl-shift-i");
+  assert.equal(readKey("cmd alt o"), "alt-cmd-o");
+  assert.equal(readKey("super-,"), "cmd-,");
+  assert.equal(readKey("ctrl--"), "ctrl--");
+  assert.equal(readKey("f5"), "f5");
+  for (const bad of ["", "i", "shift-i", "ctrl", "foo-i", "ctrl-shift"]) assert.equal(readKey(bad), null, bad);
+});
+
+test("binds, moves and unbinds a key", () => {
+  const keys = { global: { "cmd-t": "tab.new" } };
+  assert.equal(bindKey(keys, "global", "mod.open:x", "cmd-alt-o"), null);
+  assert.equal(keyOf(keys, "global", "mod.open:x"), "alt-cmd-o");
+  assert.equal(bindKey(keys, "global", "mod.open:x", "f9"), null);
+  assert.deepEqual(keys, { global: { "cmd-t": "tab.new", f9: "mod.open:x" } });
+  assert.match(bindKey(keys, "layout:mine", "layout.toggle:office-rooms", "cmd-t"), /already runs tab.new/);
+  assert.equal(bindKey(keys, "layout:mine", "layout.toggle:office-rooms", "ctrl-shift-i"), null);
+  assert.equal(bindKey(keys, "layout:mine", "layout.toggle:office-rooms", ""), null);
+  assert.deepEqual(keys, { global: { "cmd-t": "tab.new", f9: "mod.open:x" } });
+});
+
+test("tells what each mod needs", () => {
+  const tree = layout(), installed = new Set(["gitea", "mod-updates", "opencode-config"]);
+  const state = (mod, token = false) => statusOf(mod, { installed, tree, token }).state;
+  assert.equal(state("office-rooms"), "missing");
+  assert.equal(state("gitea"), "off");
+  assert.equal(state("opencode-config"), "ready");
+  addMod(tree, "gitea");
+  assert.equal(state("gitea", true), "setup");
+  setProps(tree, "gitea", { hosts: ["gitea.example.com"] });
+  assert.equal(state("gitea"), "setup");
+  assert.equal(state("gitea", true), "ready");
+});
