@@ -7,7 +7,11 @@ the space's color, with a desk per agent.
 - Agents that are only waiting on a shell command lean back with their hands
   behind their neck. For OpenCode that's a running shell tool, seen by the
   [spaces-agents](../spaces-agents/README.md) mod; for Claude Code, a status
-  saying a shell is still running.
+  saying a shell is still running. An agent whose turn ended (done or idle)
+  while a task it started still runs in the background stays at its desk
+  that way too, the task in its tooltip: the terminal's records say so, and
+  the office asks `hc get` about such agents every 10 seconds while the
+  window is active.
 - Blocked agents wave with a red "!".
 - Done agents show a green check and wave both hands.
 - Idle agents get up and walk along the corridor at the front to the waiting

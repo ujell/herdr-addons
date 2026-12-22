@@ -8,7 +8,7 @@
 // they work. An agent's clothes say which model it runs.
 // Hover anyone to see what they're on; click them to go to their terminal.
 import { View, div, image } from "gpui-kit";
-import { agents, spaces, terminals, panes, exec, window, machines as hostMachines, shared, setShared, run, props } from "herdr";
+import { agents, spaces, terminals, panes, exec, hc, window, machines as hostMachines, shared, setShared, run, props } from "herdr";
 import { SIZE, PEOPLE_PER_OUTFIT } from "./assets.js";
 
 // The scene, in art pixels (u). It is drawn at S px per u, 2 or 3.
@@ -50,6 +50,7 @@ const TOKENS = "opencode.tokens";      // OpenCode sessions' tokens, from the sp
 // says a shell is still running (Claude Code: "1 shell still running").
 const SHELLS = "opencode.shells";
 const SHELL_MSG = /\bshells?\b.*\bstill running\b/i;
+const BG_EVERY = 10000; // how often agents whose turn ended are asked for background tasks
 const REMOTE_CLIENTS = "remote.clients"; // { count, unknown, tip }: other computers connected, from the remote-clients mod
 // How messy a desk gets, level 1 to 6, by the session's tokens or, without
 // them, by its minutes.
@@ -406,6 +407,10 @@ export default class OfficeRooms extends View {
     this.git = {};
     cx.timer.after(1000, (cx) => this.pollGit(cx));
     cx.timer.every(GIT_EVERY, (cx) => this.pollGit(cx));
+    // Background tasks of agents whose turn ended.
+    this.background = {}; // address -> the running task's title
+    cx.timer.after(1500, (cx) => this.pollBackground(cx));
+    cx.timer.every(BG_EVERY, (cx) => this.pollBackground(cx));
     cx.timer.every(60000, (cx) => {
       const dark = darkness();
       if (Math.abs(dark - this.dark) > 0.01) { this.dark = dark; cx.notify(); }
@@ -517,7 +522,11 @@ export default class OfficeRooms extends View {
     const fake = demo();
     const all = [...(fake.only ? [] : spaces()), ...fake.spaces];
     const machineOf = new Map(all.map((s) => [s.id, s.machine ?? null]));
-    const list = [...(fake.only ? [] : agents()), ...fake.agents].filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status));
+    // An agent whose turn ended (done or idle) with a task of its own still running
+    // in the background (a shell it left going) is still at work, waiting on it.
+    const bg = (a) => (this.background?.[a.address] && (a.status === "done" || a.status === "idle")
+      ? { ...a, status: "working", waiting: true, task: this.background[a.address] } : a);
+    const list = [...(fake.only ? [] : agents().map(bg)), ...fake.agents].filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status));
     const bySpace = new Map();
     for (const a of list) {
       if (!bySpace.has(a.space)) bySpace.set(a.space, []);
@@ -567,6 +576,32 @@ export default class OfficeRooms extends View {
       return { name, ...m, style: STYLES[k], offline };
     });
     return { list, rooms, free, machines: out, repo };
+  }
+
+  // Agents whose turn ended (done or idle) may have left a task running in the
+  // background, such as a shell: its terminal's records say so (`hc get`), not
+  // its status. Looked at now and then (not while the window is in the
+  // background, after the first look).
+  pollBackground(cx) {
+    if (this.bgBusy || (window()?.active === false && this.bgKey !== undefined)) return;
+    const idle = agents().filter((a) => a.status === "done" || a.status === "idle");
+    if (!idle.length && this.bgKey === "{}") return;
+    this.bgBusy = true;
+    cx.spawn(async (cx) => {
+      const next = {};
+      await Promise.all(idle.map(async (a) => {
+        try {
+          const r = await hc(["get", a.address, "--json"]);
+          if (r.code !== 0) return;
+          const records = JSON.parse(r.stdout)?.records ?? {};
+          const task = Object.values(records).find((t) => t?.state === "working");
+          if (task) next[a.address] = task.title || "a background task";
+        } catch { /* Then it just counts as done or idle. */ }
+      }));
+      this.bgBusy = false;
+      const key = JSON.stringify(next);
+      if (key !== this.bgKey) { this.bgKey = key; this.background = next; cx.notify(); }
+    });
   }
 
   // Looks at each agent's repository's git status now and then (not while the
@@ -1615,7 +1650,7 @@ export default class OfficeRooms extends View {
       // nobody glides between the two kinds of position.
       return div().id(`${rel ? "pod" : "p"}-${a.address}`).absolute().left(ox + pos.x * S).top(oy + pos.y * S).w(w * S).h(h * S)
         .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
-        .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${waiting(a) ? "waiting on a shell" : a.status}`)
+        .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${a.task ? `waiting on: ${a.task}` : waiting(a) ? "waiting on a shell" : a.status}`)
         .on_click(() => openTab(a))
         .child(image(this.pic(name)).size_full());
     };
