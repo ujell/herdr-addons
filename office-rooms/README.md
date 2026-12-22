@@ -139,7 +139,15 @@ matches.
 
 Outfits: `plain`, `claude`, `qwen4`, `qwen3.6`, `qwen3.8`, `deepseek-v4`,
 `deepseek-v4.1`, `gemma`, `scarf` (green hoodie and pink scarf, matched by no
-model), `llama`, `mistral`, `nemotron`, `nuextract`, `glm`.
+model), `llama`, `mistral`, `nemotron`, `nuextract`, `glm`, and for GPT
+`gpt-terra`, `gpt-sol` and `gpt-astra`, each also as `-6.1`, `-6.2` and `-6.3`
+(for example `gpt-sol-6.2`).
+
+GPT models dress by tier: Terra in green with a leaf, Sol in orange with a
+sun, Astra in deep blue with a star. One, two or three marks on the hem tell
+6.1, 6.2 and 6.3 apart; other versions (such as 6 or 5.6) wear the tier
+without marks, and other tiers (such as Luna) the plain outfit. Ids written
+`gpt-6.1-sol`, `gpt-6-1-sol` or `gpt-61-sol` all match.
 
 To follow the sun, give the block a `location` prop with your latitude and
 longitude in degrees (north and east positive). The sun's position is computed

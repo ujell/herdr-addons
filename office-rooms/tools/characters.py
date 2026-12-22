@@ -669,6 +669,38 @@ OUTFITS = {
     },
 }
 
+# GPT models: a color and a sign on the chest by tier (Terra: a leaf, Sol: a sun,
+# Astra: a star), and one, two or three marks low on the shirt for 6.1, 6.2, 6.3
+# (none for any other version).
+GPT_TIERS = {
+    "terra": ({"c": "#6a9a4a", "C": "#527c38", "d": "#d4f0a0", "D": "#8a6040", "k": "#f4efe0"},
+              [(12, 1, "d"), (11, 1, "d"), (10, 2, "d"), (11, 2, "d"), (12, 2, "d"), (10, 3, "d"), (9, 3, "D")]),
+    "sol": ({"c": "#f0a030", "C": "#d4861c", "d": "#fff07a", "D": "#ffd84a", "k": "#fff8e8"},
+            [(10, 1, "d"), (11, 1, "d"), (9, 2, "d"), (10, 2, "d"), (11, 2, "d"), (12, 2, "d"), (10, 3, "d"), (11, 3, "d"),
+             (8, 1, "D"), (13, 1, "D"), (8, 3, "D"), (13, 3, "D")]),
+    "astra": ({"c": "#3c3f9a", "C": "#2e3080", "d": "#ffffff", "D": "#ffd84a", "k": "#c8ccff"},
+              [(10, 1, "d"), (9, 2, "d"), (10, 2, "d"), (11, 2, "d"), (10, 3, "d"), (13, 1, "D"), (7, 3, "D")]),
+}
+GPT_MARKS = {0: [], 1: [10], 2: [8, 12], 3: [7, 10, 13]}
+
+
+def gpt_outfit(tier, minor):
+    colors, sign = GPT_TIERS[tier]
+    rows = {y: ["."] * 22 for y in range(6)}
+    # The sign a row higher than drawn (up to the collar), the marks on the hem.
+    for x, y, ch in sign:
+        rows[y - 1][x] = ch
+    for x in GPT_MARKS[minor]:
+        for y in (4, 5):
+            rows[y][x] = rows[y][x + 1] = "k"
+    return {"label": f"GPT {'6.' + str(minor) + ' ' if minor else ''}{tier.title()}", "colors": dict(colors),
+            "rows": {y: "".join(r) for y, r in rows.items()}}
+
+
+for _tier in GPT_TIERS:
+    for _minor in GPT_MARKS:
+        OUTFITS[f"gpt-{_tier}{'-6.' + str(_minor) if _minor else ''}"] = gpt_outfit(_tier, _minor)
+
 # The janitor's: blue overalls with straps over a white shirt (not for a model).
 JANITOR = {
     "label": "Janitor",

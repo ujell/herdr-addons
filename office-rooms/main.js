@@ -201,6 +201,14 @@ function outfitOf(a) {
       if (part && model.toLowerCase().includes(part.toLowerCase()) && SIZE[`c-${outfit}-0-idle`]) return outfit;
     }
   }
+  // GPT: by tier (Terra, Sol, Astra), with marks for 6.1, 6.2 or 6.3. Ids come as
+  // gpt-6.1-sol, gpt-6-1-sol or gpt-61-sol; other versions get the tier alone.
+  const gpt = /gpt.*?(terra|sol|astra)/i.exec(model);
+  if (gpt) {
+    const tier = gpt[1].toLowerCase();
+    const minor = /gpt[-.]?6(?:[.-]?([1-3]))?[-.]?(?:terra|sol|astra)/i.exec(model)?.[1];
+    return minor ? `gpt-${tier}-6.${minor}` : `gpt-${tier}`;
+  }
   for (const [re, outfit] of MODEL_OUTFITS) if (re.test(model)) return outfit;
   return "plain";
 }
