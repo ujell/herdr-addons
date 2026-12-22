@@ -8,5 +8,6 @@ Mods for using Herdr with OpenCode V2, plus a Gitea issue browser and a pixel-ar
 | [Spaces with their agents](spaces-agents/README.md) | The Spaces panel with each space’s agents, sub-agents and OpenCode subagents listed beneath it. |
 | [Gitea issues](gitea/README.md) | Tab-bar button and read-only dialog for the open issues of the current space’s Gitea repository. |
 | [Office rooms](office-rooms/README.md) | Pixel-art strip with a room per space and a desk per agent; idle agents walk to a waiting room, and clothes show the model. |
+| [Remote clients](remote-clients/README.md) | Shows on a computer when Herdr on another one is connected to it over SSH, and from where. |
 
 Each mod’s README covers installation, setup, and verification.
