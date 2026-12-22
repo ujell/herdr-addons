@@ -10,8 +10,9 @@ the space's color, with a desk per agent.
   room, with a tag in their space's color. It grows with them: a sofa (where
   they chat, or doze when alone), a coffee machine, a snack machine, a nap
   nook with curtains and a game console with two beanbags turn up as needed,
-  in a different order each time the office opens, with one place to spare:
-  now and then someone gets up and goes to a free place at another station.
+  in a different order each time the office opens, only as many as it takes
+  for everyone. Now and then (every minute or two) someone gets up and goes
+  to a free place at another station, if there is one.
   A station stays once it's there, so the office keeps its size, until the
   office opens again or the pane gets too narrow for it. When they have work
   again, they walk back. No trip takes more than 3 seconds: from far rooms

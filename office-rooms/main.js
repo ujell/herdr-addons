@@ -56,7 +56,7 @@ const SUBAGENTS = "opencode.subagents"; // running subagents per terminal, from 
 const SUB_W = 16;                      // a subagent's screen on its agent's desk, which grows by this
 const SUB_MAX = 3;                     // screens shown; more get a "+N"
 const MONO = "Geist Mono";   // Herdr's own monospace font, for the boards
-const BREAK_MS = 12000;      // how often someone on a break may get up for something else
+const BREAK_MS = 30000;      // how often someone on a break may get up for something else
 const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
 
 // The waiting room's stations, added as more agents are idle, in an order picked
@@ -483,8 +483,9 @@ export default class OfficeRooms extends View {
     const waitX = lobbyX + LOBBY_W + DIVIDER;
     const stations = [];
     let sx = waitX + 8, places = 0;
-    // One place more than needed, so someone on a break can go somewhere else.
-    for (let k = 0; places < seats + 1 || k < keep; k++) {
+    // Only as many as it takes for everyone; someone on a break can switch to
+    // a place left over, if there is one.
+    for (let k = 0; places < seats || k < keep; k++) {
       const kind = this.order[k % this.order.length];
       const st = STATIONS[kind];
       stations.push({ kind, x: sx, first: places, count: st.slots.length });
@@ -600,14 +601,14 @@ export default class OfficeRooms extends View {
   // Someone on a break goes to a free place at another station, if there is one.
   wander(cx) {
     const info = this.breakInfo;
-    if (!info || Math.random() < 0.4) return;
+    if (!info || Math.random() < 0.6) return;
     const resting = Object.keys(this.seat).filter((k) => this.spot[k] === "couch" && !this.trip[k]);
     if (!resting.length) return;
     const addr = resting[Math.floor(Math.random() * resting.length)];
     const from = this.seat[addr];
     const taken = new Set(Object.values(this.seat));
-    // Not past one spare station, so the waiting room doesn't keep growing.
-    const limit = Math.min(info.places, resting.length + 2);
+    // Only to places there already are, so the waiting room doesn't grow.
+    const limit = info.places;
     const options = [];
     for (let i = 0; i < limit; i++) if (!taken.has(i) && info.kindOf(i) !== info.kindOf(from)) options.push(i);
     if (!options.length) return;
