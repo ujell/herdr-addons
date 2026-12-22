@@ -39,10 +39,10 @@ OpenCode terminal. If an OpenCode can't be reached while it runs terminals, the 
 header says so. The matched subagents are shared with other mods under the
 `opencode.subagents` key (parent terminal address → its subagents' id, title,
 agent and status), written only when they change, so the
-[Office](../office/README.md) mod can draw them. Each OpenCode terminal's model
-is shared the same way under `opencode.models` (terminal address →
-`provider/model`), so [Office rooms](../office-rooms/README.md) can dress its
-agent for the model, when its session started under `opencode.started`
+[Office rooms](../office-rooms/README.md) mod can put them on their agent's
+desk. Each OpenCode terminal's model is shared the same way under
+`opencode.models` (terminal address → `provider/model`), so the office can
+dress its agent for the model, when its session started under `opencode.started`
 (terminal address → milliseconds) and how many tokens it used under
 `opencode.tokens` (rounded to thousands), so the office can clutter busy
 sessions' desks.
