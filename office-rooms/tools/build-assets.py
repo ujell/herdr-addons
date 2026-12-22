@@ -24,6 +24,10 @@ MARK = {"ansi1": "#d9649a", "ansi2": "#3fae6a", "ansi3": "#e3814f", "ansi4": "#5
 PEOPLE_PER_OUTFIT = 6
 # Animations the mod uses, with their frame time in ms (from characters.ANIMATIONS).
 PEOPLE_ANIMS = ("idle", "wave", "cheer", "walk", "run", "sleep", "chat", "sip", "munch", "play", "wait")
+# Of these, the ones that go on while the window isn't focused (see save_strip):
+# who crosses the floor, and who waves for you, next to a "!" that moves anyway.
+# The rest stand still then, so a quiet office doesn't keep the window drawing.
+PEOPLE_STRIPS = ("walk", "run", "wave")
 
 
 def rgba(h):
@@ -1060,6 +1064,27 @@ def save_anim(name, frames, ms, sizes):
                     loop=0, lossless=True, method=6)
 
 
+STRIPS = {}  # what is drawn as a strip -> [its frames, ms for one round]
+STRIP_GAP = 2  # art pixels between two frames, so none shows at another's edge
+
+
+def save_strip(name, frames, ms, sizes, key=None):
+    """An animation as one still picture, its frames side by side, for main.js's
+    figure() to flip with native loops: those go on while the window isn't
+    focused, animated pictures don't. A loop swings, so it plays 0 1 or 0 1 2 1:
+    two frames, or four with the second and fourth the same."""
+    if len(frames) == 4:
+        assert frames[1].tobytes() == frames[3].tobytes(), f"{name} doesn't read the same backwards"
+    shown = frames[:3]
+    w, h = shown[0].size
+    strip = Image.new("RGBA", (len(shown) * (w + STRIP_GAP) - STRIP_GAP, h))
+    for i, f in enumerate(shown):
+        strip.paste(f, (i * (w + STRIP_GAP), 0))
+    save_still(name, strip, sizes)
+    sizes[name] = [w, h]
+    STRIPS[key or name] = [len(shown), ms * len(frames)]
+
+
 def main():
     if OUT.exists():
         shutil.rmtree(OUT)
@@ -1075,16 +1100,22 @@ def main():
             ident = C.make_identity(style, hair, skin, extras)
             for anim in PEOPLE_ANIMS:
                 ms, _ = C.ANIMATIONS[anim]
-                save_anim(f"c-{outfit_key}-{n}-{anim}", C.frames_for(ident, outfit, anim), ms, sizes)
+                frames = C.frames_for(ident, outfit, anim)
+                if anim in PEOPLE_STRIPS:
+                    # The wave is the same two frames twice.
+                    save_strip(f"c-{outfit_key}-{n}-{anim}", frames[:2] if anim == "wave" else frames, ms, sizes, anim)
+                else:
+                    save_anim(f"c-{outfit_key}-{n}-{anim}", frames, ms, sizes)
             cast[outfit_key].append(f"{style} {hair} hair, {skin} skin"
                                     + (", " + ", ".join(e for e, _ in extras) if extras else ""))
 
     # The janitor, who empties the bin: one person, in overalls.
     style, hair, skin, extras = C.pick_trio("janitor")[0]
     janitor = C.make_identity(style, hair, skin, extras)
-    for anim in ("walk", "idle"):
-        ms, _ = C.ANIMATIONS[anim]
-        save_anim(f"janitor-{anim}", C.frames_for(janitor, C.JANITOR, anim), ms, sizes)
+    ms, _ = C.ANIMATIONS["walk"]
+    save_strip("janitor-walk", C.frames_for(janitor, C.JANITOR, "walk"), ms, sizes)
+    ms, _ = C.ANIMATIONS["idle"]
+    save_anim("janitor-idle", C.frames_for(janitor, C.JANITOR, "idle"), ms, sizes)
     for level in range(4):
         save_still(f"bin-{level}", waste_bin(level), sizes)
     save_still("trash-bag", trash_bag(), sizes)
@@ -1133,8 +1164,8 @@ def main():
     save_anim("dog-r", sit, 260, sizes)
     save_anim("dog-l", flip(sit), 260, sizes)
     walk = [dog_walk("a"), dog_walk("b")]
-    save_anim("dog-walk-r", walk, 180, sizes)
-    save_anim("dog-walk-l", flip(walk), 180, sizes)
+    save_strip("dog-walk-r", walk, 180, sizes)
+    save_strip("dog-walk-l", flip(walk), 180, sizes)
     save_still("dog-sleep", dog("sleep"), sizes)
     save_still("doghouse", doghouse(False), sizes)
     save_still("doghouse-dog", doghouse(True), sizes)
@@ -1142,15 +1173,15 @@ def main():
     save_anim("cat-r", sit, 500, sizes)
     save_anim("cat-l", flip(sit), 500, sizes)
     walk = [cat_walk("a"), cat_walk("b")]
-    save_anim("cat-walk-r", walk, 200, sizes)
-    save_anim("cat-walk-l", flip(walk), 200, sizes)
+    save_strip("cat-walk-r", walk, 200, sizes)
+    save_strip("cat-walk-l", flip(walk), 200, sizes)
     save_still("cat-sleep", cat("sleep"), sizes)
     save_anim("rabbit", [rabbit("a"), rabbit("a"), rabbit("a"), rabbit("b"), rabbit("a"), rabbit("b")], 260, sizes)
     save_still("hedgehog", hedgehog(), sizes)
-    save_anim("butterfly-a", [butterfly("a", "#ffd036"), butterfly("b", "#ffd036")], 140, sizes)
-    save_anim("butterfly-b", [butterfly("a", "#f48ab8"), butterfly("b", "#f48ab8")], 160, sizes)
+    save_strip("butterfly-a", [butterfly("a", "#ffd036"), butterfly("b", "#ffd036")], 140, sizes)
+    save_strip("butterfly-b", [butterfly("a", "#f48ab8"), butterfly("b", "#f48ab8")], 160, sizes)
     save_still("grass-path", grass_path(), sizes)
-    save_anim("bird-fly", [bird("up"), bird("down")], 160, sizes)
+    save_strip("bird-fly", [bird("up"), bird("down")], 160, sizes)
     # Perched on a tree: mostly still, a look down now and then.
     save_anim("bird-sit", [bird("sit")] * 12 + [bird("peck"), bird("sit"), bird("sit"), bird("peck")], 300, sizes)
     save_still("bird-sleep", bird("sit"), sizes)
@@ -1206,6 +1237,10 @@ def main():
         "// Built by tools/build-assets.py: don't edit by hand.",
         "// Each picture's size in art pixels; files are assets/<name>@4x / @6x.",
         f"export const SIZE = {json.dumps(sizes, separators=(',', ':'))};",
+        "// Drawn as a strip of frames (SIZE is one frame's), by name or, for people, by",
+        "// animation: [frames, ms for one round].",
+        f"export const STRIPS = {json.dumps(STRIPS, separators=(',', ':'))};",
+        f"export const STRIP_GAP = {STRIP_GAP};",
         f"export const OUTFITS = {json.dumps(list(C.OUTFITS))};",
         f"export const PEOPLE_PER_OUTFIT = {PEOPLE_PER_OUTFIT};",
         f"export const SCALES = {json.dumps(list(SCALES))};",

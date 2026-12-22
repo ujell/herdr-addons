@@ -268,12 +268,10 @@ ANIMATIONS = {
     "walk": (120, [
         {"legs": "walk1", "bob": 1}, {}, {"legs": "walk2", "bob": 1}, {},
     ]),
-    # Running: knees up, the opposite hand pumped, a bounce on every step.
+    # Running: knees up, the opposite hand pumped, a bounce on every step. Between
+    # two steps always the same pose, so it can be drawn as a strip (build-assets.py).
     "run": (70, [
-        {"legs": "run1", "arm_r": "pump"},
-        {"legs": "walk1", "arm_r": "pump", "bob": 1},
-        {"legs": "run2", "arm_l": "pump"},
-        {"legs": "walk2", "arm_l": "pump", "bob": 1},
+        {"legs": "run1", "arm_r": "pump"}, {"bob": 1}, {"legs": "run2", "arm_l": "pump"}, {"bob": 1},
     ]),
     # Done: both hands up, waving in turn, with a little hop.
     "cheer": (180, [

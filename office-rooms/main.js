@@ -9,7 +9,7 @@
 // Hover anyone to see what they're on; click them to go to their terminal.
 import { View, div, image } from "gpui-kit";
 import { agents, spaces, terminals, panes, exec, hc, window, machines as hostMachines, shared, setShared, run, props } from "herdr";
-import { SIZE, PEOPLE_PER_OUTFIT } from "./assets.js";
+import { SIZE, STRIPS, STRIP_GAP, PEOPLE_PER_OUTFIT } from "./assets.js";
 
 // The scene, in art pixels (u). It is drawn at S px per u, 2 or 3.
 const WALL_H = 34;        // the wall, rows 0..33
@@ -38,7 +38,8 @@ const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flo
   .map((k) => `picture-${k}`);
 const DECOS = ["clock", "shelf", "calendar", "cork", "hanging", "rocket"].map((k) => `deco-${k}`);
 const POTS = ["pot-tall", "pot-cactus", "pot-flowers", "floor-lamp", "plant"];
-const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit", "dog-r", "dog-l", "dog-walk-r", "dog-walk-l", "cat-r", "cat-l", "cat-walk-r", "cat-walk-l", "rabbit", "butterfly-a", "butterfly-b", "janitor-walk", "janitor-idle", "rack-busy", "git-red-blink", "camera-rec"]); // animated: .webp
+const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-sit", "dog-r", "dog-l", "cat-r", "cat-l", "rabbit", "janitor-idle", "rack-busy", "git-red-blink", "camera-rec"]); // animated: .webp
+const stripOf = (name) => STRIPS[name.startsWith("c-") ? name.slice(name.lastIndexOf("-") + 1) : name]; // flipped by loops: .png, see figure()
 const FLOWERS = ["bush", "bush-pink", "bush-yellow", "pot-flowers", "tulips-red", "tulips-yellow", "tulips-purple", "tulips-pink", "sunflower", "daisies"];
 const WAIT_EXTRA = 60;       // room the waiting room gets beyond what it needs, before a garden
 const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
@@ -492,7 +493,7 @@ export default class OfficeRooms extends View {
 
   // Pictures are 4x or 6x: one art pixel is S logical px, 2S physical on a 2x display.
   pic(name) {
-    const live = name.startsWith("c-") || LIVE.has(name) || name === "rain" || name === "snow"
+    const live = (name.startsWith("c-") && !stripOf(name)) || LIVE.has(name) || name === "rain" || name === "snow"
       || (name.startsWith("window-") && FALLING.has(name.split("-")[2]));
     return `mods/office-rooms/assets/${name}@${this.S * 2}x.${live ? "webp" : "png"}`;
   }
@@ -509,6 +510,29 @@ export default class OfficeRooms extends View {
     const S = this.S;
     return this.box(xu, yu, w, h + amp).child(image(this.pic(name)).absolute().left(0).w(w * S).h(h * S)
       .loop("top", { from: amp * S, to: 0, period }));
+  }
+
+  // Who or what moves, at the top left of its parent. A strip's frames are flipped
+  // by loops, shown 0 1 or 0 1 2 1: animated pictures stand still while the window
+  // isn't focused, but loops go on. A loop swings from 0 to 1 and back; an opacity
+  // this steep around a point of the swing flips there instead of fading. The
+  // frames overlap a few ms, or a redraw right at a flip would show neither.
+  figure(name) {
+    const [w, h] = SIZE[name];
+    const S = this.S, K = 200;
+    const strip = stripOf(name);
+    if (!strip) return image(this.pic(name)).absolute().left(0).top(0).w(w * S).h(h * S);
+    const [n, period] = strip;
+    const layer = () => div().absolute().left(0).top(0).w(w * S).h(h * S);
+    const after = (el, at) => el.loop("opacity", { from: -at * K, to: (1 - at) * K, period, easing: "linear" });
+    const before = (el, at) => el.loop("opacity", { from: at * K, to: (at - 1) * K, period, easing: "linear" });
+    const frame = (i) => layer().overflow_hidden().child(image(this.pic(name)).absolute()
+      .left(-i * (w + STRIP_GAP) * S).top(0).w((n * (w + STRIP_GAP) - STRIP_GAP) * S).h(h * S));
+    if (n === 2) return layer().child(before(layer(), 0.51).child(frame(0))).child(after(layer(), 0.49).child(frame(1)));
+    return layer()
+      .child(before(layer(), 0.26).child(frame(0)))
+      .child(after(layer(), 0.24).child(before(layer(), 0.76).child(frame(1))))
+      .child(after(layer(), 0.74).child(frame(2)));
   }
 
   // A rectangle in art pixels.
@@ -1291,11 +1315,11 @@ export default class OfficeRooms extends View {
     }
     if (this.janitor) {
       const j = this.janitor;
-      const [jw, jh] = SIZE["janitor-walk"];
+      const [jw, jh] = SIZE["janitor-idle"];
       walkers.push(div().id("janitor").absolute().left(this.ox + j.pos.x * S).top(this.oy + j.pos.y * S).w((jw + 6) * S).h(jh * S)
         .transition("left", { duration: j.dur, easing: "linear" }).transition("top", { duration: j.dur, easing: "linear" })
         .tooltip("The janitor, emptying the bin")
-        .child(image(this.pic(j.walking ? "janitor-walk" : "janitor-idle")).absolute().left(0).top(0).w(jw * S).h(jh * S))
+        .child(this.figure(j.walking ? "janitor-walk" : "janitor-idle"))
         .when(j.bag, (el) => el.child(image(this.pic("trash-bag")).absolute().left((jw - 6) * S).top((jh - 9) * S)
           .w(SIZE["trash-bag"][0] * S).h(SIZE["trash-bag"][1] * S))));
     }
@@ -1483,7 +1507,7 @@ export default class OfficeRooms extends View {
         const [w, h] = SIZE[name];
         return div().id(id).absolute().left(this.ox + xu * S).top(this.oy + yu * S).w(w * S).h(h * S)
           .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
-          .tooltip(tip).child(image(this.pic(name)).size_full());
+          .tooltip(tip).child(this.figure(name));
       };
       // Where they may go, kept for stir(): u from the garden's start.
       const trees = plants.filter((p) => p.kind.startsWith("tree")).map((p) => ({ ...p, w: SIZE[p.kind][0] }));
@@ -1538,7 +1562,7 @@ export default class OfficeRooms extends View {
           const from = freeX(30), span = 24 + Math.floor(rnd() * 30);
           back.push(this.box(from, 26, span + bw, 18).child(
             div().absolute().top(0).left(0).w(bw * S).h(18 * S).loop("left", { from: 0, to: span * S, period: 5200 + k * 1900 })
-              .child(image(this.pic(name)).absolute().left(0).w(bw * S).h(bh * S)
+              .child(div().absolute().left(0).w(bw * S).h(bh * S).child(this.figure(name))
                 .loop("top", { from: 2 * S, to: (14 - k * 4) * S, period: 2300 + k * 700 }))));
         }
       }
@@ -1654,7 +1678,7 @@ export default class OfficeRooms extends View {
         .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
         .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${a.task ? `waiting on: ${a.task}` : waiting(a) ? "waiting on a shell" : a.status}`)
         .on_click(() => openTab(a))
-        .child(image(this.pic(name)).size_full());
+        .child(this.figure(name));
     };
     const preload = new Set(["laptop-on", "laptop-off", "monitor-on", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
       "rack", "rack-busy", "git-gray", "git-green", "git-amber", "git-blue", "git-red-blink",
@@ -1715,7 +1739,7 @@ export default class OfficeRooms extends View {
       walkers.push(div().id(`p-${k}`).absolute().left(this.ox + g.target.x * S).top(this.oy + g.target.y * S).w(w * S).h(h * S)
         .opacity(g.fade ? 0 : 1)
         .transition("left", { duration: g.dur, easing: "linear" }).transition("top", { duration: g.dur, easing: "linear" })
-        .transition("opacity", { duration: 400 }).tooltip(`${g.tip} · left`).child(image(this.pic(name)).size_full()));
+        .transition("opacity", { duration: 400 }).tooltip(`${g.tip} · left`).child(this.figure(name)));
     }
 
     // Pictures are read the first time they're drawn: keep everyone's poses drawn,

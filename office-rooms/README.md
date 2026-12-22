@@ -244,6 +244,14 @@ python3 office-rooms/tools/build-assets.py
 Each picture is written at 4x and 6x, so it is drawn pixel for pixel at 2 or 3
 px per art pixel on a 2x display.
 
+Herdr stops animated pictures while its window isn't focused. Whatever moves
+across the scene (people walking or running, the janitor, the dog, the cat,
+birds, butterflies) and agents waving for you are strips of two or three frames
+instead, flipped by native loops (`save_strip` in `build-assets.py`, `figure` in
+`main.js`), so they go on while you work in another app. A loop swings back and
+forth, so a strip can only play 0 1 or 0 1 2 1. The rest stands still then, on
+purpose: a loop keeps the window drawing as long as it shows.
+
 ## Verify
 
 ```sh
