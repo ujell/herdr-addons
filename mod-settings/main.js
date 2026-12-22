@@ -18,10 +18,13 @@ const WELCOMED = "mod-settings.welcomed", KEPT = "mod-settings.kept";
 const OVERLAY = { mod: "mod-settings", kind: "dialog", width: 900 };
 const SKIES = [[null, "Auto"], ["day", "Day"], ["dusk", "Dusk"], ["night", "Night"]];
 const WEATHERS = [[null, "Auto"], ["clear", "Clear"], ["clouds", "Clouds"], ["rain", "Rain"], ["snow", "Snow"], ["fog", "Fog"], ["storm", "Storm"]];
+const HEIGHTS = [[200, "Small"], [null, "Medium"], [480, "Large"]]; // quick-answer's own is 320
 const GREETERS = ["claude", "gpt-sol", "deepseek-v4", "gemma", "scarf", "qwen4"];
 const TABS = [{ id: "welcome", title: "Welcome" }, ...MODS, { id: "shortcuts", title: "Shortcuts" }];
 const SHORTCUTS = [
   { id: "panel", title: "Open this panel", section: "global", action: "mod.open:mod-settings" },
+  { id: "qa-next", title: "Answer the next agent that needs you", mod: "quick-answer", section: "global", action: "quick-answer.next" },
+  { id: "qa-close", title: "Close the agent you're answering", mod: "quick-answer", section: "global", action: "quick-answer.close" },
   { id: "office", title: "Show or hide the office", mod: "office-rooms", section: null, action: "layout.toggle:office-rooms" },
   { id: "occ-open", title: "Open OpenCode config", mod: "opencode-config", section: "global", action: "mod.open:opencode-config" },
   { id: "occ-save", title: "Save in OpenCode config", mod: "opencode-config", section: "mod:opencode-config", action: "opencode-config.save" },
@@ -481,6 +484,13 @@ export default class ModSettings extends View {
     ];
   }
 
+  answer(t, p) {
+    return [this.group(t, "Look", [
+      this.row(t, "Height of the terminal", "How much room an agent gets when you open it.",
+        this.segmented(t, "qa-height", HEIGHTS, p.height ?? null, (height, cx) => this.setProp("quick-answer", { height }, cx))),
+    ], "Click a line to open its agent, or set a key under Shortcuts.")];
+  }
+
   updates(t) {
     return [this.group(t, "Repository", [
       this.row(t, "Your checkout", "The folder you cloned the mods into.", [
@@ -532,7 +542,7 @@ export default class ModSettings extends View {
     if (this.page === "shortcuts") parts = this.shortcuts(t);
     else {
       const p = propsOf(this.file?.tree, this.page);
-      const pages = { gitea: () => this.gitea(t, p), "office-rooms": () => this.office(t, p), "mod-updates": () => this.updates(t), "remote-clients": () => this.remote(t, p), "opencode-config": () => this.opencode(t) };
+      const pages = { "quick-answer": () => this.answer(t, p), gitea: () => this.gitea(t, p), "office-rooms": () => this.office(t, p), "mod-updates": () => this.updates(t), "remote-clients": () => this.remote(t, p), "opencode-config": () => this.opencode(t) };
       const usable = this.installed.has(this.page) && (this.page === "opencode-config" || blockOf(this.file?.tree, this.page));
       parts = [...this.head(t, this.page), ...(usable ? pages[this.page]?.() ?? [] : [])];
     }

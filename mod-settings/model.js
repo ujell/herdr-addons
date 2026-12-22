@@ -3,6 +3,7 @@
 
 export const MODS = [
   { id: "spaces-agents", title: "Spaces & agents", about: "Every space with its agents and subagents beneath it, in the sidebar." },
+  { id: "quick-answer", title: "Quick answer", about: "A line at the bottom for each agent that needs you; answer it without leaving your space." },
   { id: "office-rooms", title: "Office rooms", about: "A pixel-art office with a room per space and a desk per agent." },
   { id: "gitea", title: "Gitea issues", about: "A button for the open issues of the current space's repository." },
   { id: "mod-updates", title: "Mod updates", about: "Says when the installed mods are older than the ones on the git server." },
@@ -11,12 +12,15 @@ export const MODS = [
 ];
 
 const BLOCKS = {
+  "quick-answer": { id: "quick-answer", size: { px: 1 } }, // it grows by a line per agent
   "office-rooms": { id: "office-rooms", size: { px: 160 }, min: 156, max: 400 },
   gitea: { id: "gitea-toggle", props: { role: "toggle" }, size: { px: 96 } },
   "mod-updates": { id: "mod-updates", size: { px: 1 } }, // it widens itself
   "remote-clients": { id: "remote-clients", size: { px: 130 } },
   "mod-settings": { id: "mod-settings", props: { role: "button" }, size: { px: 40 } },
 };
+const SELF_SIZED = ["mod-updates", "quick-answer"]; // they find their block by its id
+const ANSWERING = "quick-answer-terminal"; // the block quick-answer adds while an agent is open
 const TAB_BARS = ["tabs", "sheet-tabs", "tab-split-tabs", "terminals-bar"];
 
 // ---- Layout trees ---------------------------------------------------------------------------
@@ -75,7 +79,7 @@ export function addMod(tree, mod, was) {
     id, type: "block", content: { mod, ...(props ? { props: { ...props } } : {}) }, size: { ...size },
     ...(min ? { min } : {}), ...(max ? { max } : {}),
   };
-  block.id = mod === "mod-updates" ? id : freeId(tree, block.id ?? id);
+  block.id = SELF_SIZED.includes(mod) ? id : freeId(tree, block.id ?? id);
 
   const parent = was?.parent && pathTo(tree, (n) => n.id === was.parent && Array.isArray(n.children))?.at(-1);
   if (parent) {
@@ -86,14 +90,16 @@ export function addMod(tree, mod, was) {
     }
   }
 
-  if (mod === "office-rooms") {
+  if (mod === "office-rooms" || mod === "quick-answer") {
+    const below = mod === "quick-answer" ? 1 : 0;
     const path = pathTo(tree, (n) => n.content?.tab !== undefined);
     for (let i = (path?.length ?? 0) - 2; i >= 0; i--) {
       if (path[i].type !== "column") continue;
-      path[i].children.splice(path[i].children.indexOf(path[i + 1]), 0, block);
+      path[i].children.splice(path[i].children.indexOf(path[i + 1]) + below, 0, block);
       return null;
     }
-    return "This layout has no column above its terminals to put the office in.";
+    return below ? "This layout has no column to put the lines under its terminals."
+      : "This layout has no column above its terminals to put the office in.";
   }
   if (mod === "remote-clients") {
     const status = pathTo(tree, shows("workspace-status"));
@@ -125,6 +131,7 @@ export function removeMod(tree, mod) {
     node.content = { ...node.content, mod: "spaces" };
     return null;
   }
+  if (mod === "quick-answer") parent.children = parent.children.filter((c) => c.id !== ANSWERING);
   const index = parent.children.indexOf(node);
   const taken = { block: structured(node), parent: parent.id ?? null, after: parent.children[index - 1]?.id ?? null };
   parent.children.splice(index, 1);

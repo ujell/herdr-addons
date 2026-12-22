@@ -7,12 +7,13 @@ shows which ones are ready and which still need something.
 |---|---|
 | **Welcome** | Every mod with its state. Click one to go to its tab. |
 | **Spaces & agents** | Whether it takes the place of the Spaces panel. |
+| **Quick answer** | Whether it shows; the height of the terminal it opens. |
 | **Office rooms** | Whether it shows; location, light, weather, and outfits for models. |
 | **Gitea issues** | Whether it shows; the Gitea hosts and the token. |
 | **Mod updates** | Whether it shows; the folder of your checkout. |
 | **Remote clients** | Whether it shows; names for addresses, and the line along its top. |
 | **OpenCode config** | Opens its dialog. |
-| **Shortcuts** | Keys for this panel, the office and the OpenCode dialog. |
+| **Shortcuts** | Keys for this panel, quick answer, the office and the OpenCode dialog. |
 
 It sets up mods that are installed; it doesn't install or update them.
 
@@ -22,7 +23,7 @@ Like Herdr's own Settings, it saves each change at once:
 
 - **A mod's settings and place:** the file of the layout you're looking at
   (`layouts/<name>.json`). Turning a mod on puts its block where it fits: by the
-  tabs, above the terminals, or in the status bar. Turned off, its settings and
+  tabs, above or below the terminals, or in the status bar. Turned off, its settings and
   place are remembered. Before its first change after opening, the panel saves
   the layout as `<name>.json.bak-mod-settings`. Herdr's own layouts can't be
   changed, so there the panel offers to make your own copy.

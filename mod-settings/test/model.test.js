@@ -33,6 +33,20 @@ test("adds each mod where it belongs", () => {
   assert.deepEqual(propsOf(tree, "remote-clients"), { border: true });
 });
 
+test("quick answer goes under the terminals, and takes its open terminal with it", () => {
+  const tree = layout();
+  assert.equal(addMod(tree, "quick-answer"), null);
+  assert.deepEqual(ids(at(tree, "work")), ["tabs", "body", "quick-answer", "status"]);
+  setProps(tree, "quick-answer", { height: 480 });
+  at(tree, "work").children.splice(3, 0, { id: "quick-answer-terminal", type: "block", content: { terminal: "t1" } });
+  const kept = removeMod(tree, "quick-answer");
+  assert.deepEqual(tree, layout());
+  assert.equal(addMod(tree, "quick-answer", kept), null);
+  assert.deepEqual(ids(at(tree, "work")), ["tabs", "body", "quick-answer", "status"]);
+  assert.deepEqual(propsOf(tree, "quick-answer"), { height: 480 });
+  assert.match(addMod({ id: "root", type: "block", content: { mod: "win98" } }, "quick-answer"), /This layout has no/);
+});
+
 test("adding twice changes nothing", () => {
   const tree = layout();
   addMod(tree, "gitea");
