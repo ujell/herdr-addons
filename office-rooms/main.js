@@ -135,9 +135,10 @@ function openTab(a) {
   if (a.pane) run("pane.focus", { pane: a.pane });
 }
 
-// Agents on another machine come to its building only to work: idle or done,
-// they go home (out of view).
-const AT_WORK = new Set(["working", "blocked"]);
+// Agents on another machine come to its building only to work: done, they wait
+// at their desk until you've looked (then they're idle); idle, they go home
+// (out of view).
+const AT_WORK = new Set(["working", "blocked", "done"]);
 
 // An agent's running subagents: from the spaces mod, or a demo agent's
 // "subagents" (a number or a list of { title, agent }).
@@ -1378,6 +1379,7 @@ export default class OfficeRooms extends View {
           desks.push(...gitLampOf(a, d.slot));
           desks.push(...mess.items);
           if (a.status === "blocked") over.push(this.bobbing("bubble-alert", d.cx + 6, 1, 1, 700));
+          if (a.status === "done") over.push(this.img("bubble-done", d.cx + 6, 2));
         });
         desks.push(...racks(r));
       }
@@ -1665,7 +1667,7 @@ export default class OfficeRooms extends View {
       const remote = deskOf[a.address].room.remote;
       const headed = this.trip[a.address]?.to === "couch" ? ["chat", "sleep", "sip", "munch", "play"] : [];
       // On a break they may go to another station any time: all its poses too.
-      const next = remote ? ["idle", "wave", "wait", "walk", "run"] : this.spot[a.address] === "couch" && !this.trip[a.address]
+      const next = remote ? ["idle", "wave", "cheer", "wait", "walk", "run"] : this.spot[a.address] === "couch" && !this.trip[a.address]
         ? ["walk", "run", "idle", "chat", "sleep", "sip", "munch", "play"]
         : ["idle", "wave", "cheer", "wait", "walk", "run", ...headed];
       for (const anim of next) preload.add(`${who}-${anim}`);

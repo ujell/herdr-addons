@@ -63,8 +63,9 @@ the space's color, with a desk per agent.
   office of its own, each in a different style (floor, desks, screens, walls):
   the machine's name on a wooden sign hanging on chains at the top middle, a
   hall with its own free rooms' door and board, then a room per space. Their
-  agents show up only while they work or wait for you; idle or done, they've
-  gone home, and with nobody at work the lights are off over an empty desk.
+  agents show up only while they work or wait for you; done, they stay at
+  their desk with the check until you've looked; idle, they've gone home, and
+  with nobody at work the lights are off over an empty desk.
   When the machine can't be reached, its whole office is dark and its board
   says OFFLINE.
 - While another computer's Herdr is connected to this one (someone controls
