@@ -17,6 +17,11 @@ the space's color, with a desk per agent.
   office opens again or the pane gets too narrow for it. When they have work
   again, they walk back. No trip takes more than 3 seconds: from far rooms
   they run.
+- Comings and goings: a new agent walks in through its office's door to its
+  desk (or straight to the waiting room when idle), and one you close walks
+  out through it and fades. On another machine they use that office's door.
+  A new room, desk, station or bin fades in. (What's there when the office
+  opens is just there.)
 - Spaces without agents are free rooms behind a door in a hall between the
   rooms and the waiting room; a dot-matrix board over it shows how many.
   Click the door for a key to each.
@@ -182,7 +187,8 @@ Add `"only": true` to the demo to leave out your real spaces and agents, and
 example `["games", "sofa"]`) to fix the order the waiting room's stations
 appear in, `"offline"` (a list of machine names) to show those machines
 as unreachable, `"waste"` (a number, 0 to 20) to fill the bin, and
-`"janitorEvery"` (seconds) to have the janitor come by more often.
+`"janitorEvery"` (seconds) to have the janitor come by more often. A demo
+agent can `arrive` and `leave` so many seconds after the office opens.
 
 ## The pictures
 

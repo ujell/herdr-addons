@@ -151,16 +151,19 @@ const roomWidth = (agents) => ROOM_PAD + agents.reduce((n, a) => n + SLOT + SUB_
 // and agents, e.g. { "spaces": [{ "id": "d1", "name": "api", "machine": "box" }],
 // "agents": [{ "space": "d1", "status": "working" }] }; "only": true leaves out the
 // real ones, "doorOpen": true starts with the free rooms' door open, "offline"
-// lists machines to show as unreachable.
+// lists machines to show as unreachable. A demo agent may "arrive" and "leave"
+// so many seconds after the office opens.
+const OPENED = Date.now();
 function demo() {
   const d = props()?.demo;
   if (!d || typeof d !== "object") return { spaces: [], agents: [], only: false, offline: [] };
   const sp = Array.isArray(d.spaces) ? d.spaces : [];
   const names = Object.fromEntries(sp.map((s) => [s.id, s.name]));
+  const now = (Date.now() - OPENED) / 1000;
   const ag = (Array.isArray(d.agents) ? d.agents : []).map((a, i) => ({
     address: `demo/${i}`, pane: null, tab: null, tab_index: 1, tab_name: "demo", app: "demo", title: "demo",
     space_name: names[a.space] ?? a.space, ...a,
-  }));
+  })).filter((a) => !(Number(a.arrive) > now) && !(Number(a.leave) <= now));
   return { spaces: sp.map((s) => ({ machine: null, ...s })), agents: ag, only: d.only === true,
     offline: Array.isArray(d.offline) ? d.offline : [] };
 }
@@ -315,6 +318,17 @@ export default class OfficeRooms extends View {
     // the janitor comes from the hall's door and empties it.
     this.levelOf = {};   // address -> its desk's clutter, while it lives
     this.janitor = null; // { pos, dur, walking, bag } while the janitor is in
+    // Comings and goings: who arrives after the office has settled walks in
+    // through their office's door; who leaves walks out through it.
+    this.bornAt = Date.now();
+    // The demo's comings and goings: look again when one is due.
+    for (const a of Array.isArray(props()?.demo?.agents) ? props().demo.agents : []) {
+      for (const t of [a.arrive, a.leave]) if (Number(t) > 0) cx.timer.after(Number(t) * 1000 + 20, (cx) => cx.notify());
+    }
+    this.ghosts = {};    // address -> { who, tip, target, dur, run, fade }: walking out
+    this.lastSeen = {};  // address -> { who, tip, pos, door }: where they were last drawn
+    this.revealed = new Set(); // things drawn already (rooms, desks, stations): new ones fade in
+    this.fading = {};    // key -> opacity of the veil over something new
     const seedWaste = props()?.demo?.waste;
     if (Number.isFinite(seedWaste)) setShared(WASTE, { n: seedWaste, closed: [] });
     const every = Number(props()?.demo?.janitorEvery) * 1000 || JANITOR_EVERY;
@@ -561,6 +575,43 @@ export default class OfficeRooms extends View {
     cx.notify();
   }
 
+  // A newcomer walks in from the door: down to the corridor, along it, to their place.
+  enter(addr, to, door, dest, cx) {
+    const pts = [{ x: door.x, y: CORRIDOR_Y }, { x: dest.x, y: CORRIDOR_Y },
+      ...(to === "couch" ? [{ x: dest.x, y: dest.y + 4 }] : []), dest];
+    let length = 0;
+    pts.reduce((a, b) => { length += Math.hypot(b.x - a.x, b.y - a.y); return b; }, door);
+    const speed = Math.max(SPEED, length / TRIP_MS);
+    this.trip[addr] = { to, pts, i: -1, target: door, dur: 1, speed, run: speed >= SPEED * RUN_FROM };
+    this.step(addr, cx);
+  }
+
+  // Someone who left walks from where they were out through the door, and fades.
+  leave(addr, cx) {
+    const g = this.ghosts[addr];
+    if (!g) return;
+    const pts = [{ x: g.target.x, y: CORRIDOR_Y }, { x: g.door.x, y: CORRIDOR_Y }, g.door];
+    let length = 0;
+    pts.reduce((a, b) => { length += Math.hypot(b.x - a.x, b.y - a.y); return b; }, g.target);
+    const speed = Math.max(SPEED, length / TRIP_MS);
+    g.run = speed >= SPEED * RUN_FROM;
+    const walk = (i, cx) => {
+      const ghost = this.ghosts[addr];
+      if (ghost !== g) return; // came back meanwhile
+      if (i >= pts.length) {
+        g.fade = true;
+        cx.notify();
+        cx.timer.after(450, (cx) => { if (this.ghosts[addr] === g) { delete this.ghosts[addr]; cx.notify(); } });
+        return;
+      }
+      g.dur = Math.max(40, Math.hypot(pts[i].x - g.target.x, pts[i].y - g.target.y) / speed);
+      g.target = pts[i];
+      cx.notify();
+      cx.timer.after(g.dur, (cx) => walk(i + 1, cx));
+    };
+    walk(0, cx);
+  }
+
   // One move in the garden, sometimes: positions are in u from the garden's start.
   stir(cx) {
     const g = this.garden, pets = this.pets;
@@ -683,11 +734,29 @@ export default class OfficeRooms extends View {
     };
     const deskAt = (addr) => ({ x: deskOf[addr].cx - PERSON[0] / 2, y: SEAT_Y });
 
+    // Each office's door, where people come in and go out.
+    const doorOf = (machine) => {
+      const b = machine ? lay.buildings.find((x) => x.name === machine) : null;
+      return { x: (b ? b.hall : lay.lobbyX) + LOBBY_W / 2 - PERSON[0] / 2, y: SEAT_Y + 2 };
+    };
+    const doorFor = (a) => doorOf(deskOf[a.address]?.room.space.machine);
+    // Settled: what's there in the first seconds was there before; after that,
+    // newcomers come in through the door and things fade in.
+    const settled = this.started && Date.now() - this.bornAt > 4000;
     // Who goes where: idle to the couch, everyone else to their desk.
     for (const a of list) {
+      const remote = deskOf[a.address]?.room.remote;
       // The other building's people are only ever at their desks.
-      if (deskOf[a.address]?.room.remote) { this.spot[a.address] = "desk"; continue; }
-      const want = a.status === "idle" ? "couch" : "desk";
+      const want = remote || a.status !== "idle" ? "desk" : "couch";
+      if (settled && !this.spot[a.address] && !this.trip[a.address] && deskOf[a.address]) {
+        const addr = a.address, door = doorFor(a);
+        const dest = want === "couch" ? seatAt(this.seat[addr] ?? 0) : deskAt(addr);
+        delete this.ghosts[addr];
+        this.trip[addr] = { to: want, pts: [], i: -1, target: door, dur: 1 };
+        cx.timer.after(30, (cx) => this.enter(addr, want, door, dest, cx));
+        continue;
+      }
+      if (remote) { if (!this.trip[a.address]) this.spot[a.address] = "desk"; continue; }
       if (!this.started || !this.spot[a.address]) {
         if (!this.trip[a.address]) this.spot[a.address] = want;
       } else if (!this.trip[a.address] && this.spot[a.address] !== want) {
@@ -707,7 +776,18 @@ export default class OfficeRooms extends View {
     for (const a of everyone) this.levelOf[a.address] = this.clutterOf(a);
     if (gone.length && this.started) cx.timer.after(0, (cx) => this.addWaste(gone, cx));
     const live = new Set(list.map((a) => a.address));
-    for (const k of Object.keys(this.spot)) if (!live.has(k)) { delete this.spot[k]; delete this.trip[k]; }
+    for (const k of Object.keys(this.spot)) {
+      if (live.has(k)) continue;
+      // Gone: they walk out through the door they last had.
+      const last = this.lastSeen[k];
+      if (settled && last && !this.ghosts[k]) {
+        // The door as it is now: rooms after theirs may have moved.
+        this.ghosts[k] = { who: last.who, tip: last.tip, target: last.pos, door: doorOf(last.machine), dur: 1, run: false, fade: false };
+        cx.timer.after(30, (cx) => this.leave(k, cx));
+      }
+      delete this.spot[k]; delete this.trip[k]; delete this.lastSeen[k];
+    }
+    for (const k of Object.keys(this.trip)) if (!live.has(k)) delete this.trip[k];
 
     // Each person's look: their model's outfit and one of its people, kept while the
     // agent lives; nobody else in the office has the same one while there are enough.
@@ -726,6 +806,34 @@ export default class OfficeRooms extends View {
 
     const lamps = []; // { x }: ceiling lamps, drawn with the light (see below)
     const back = [], chairs = [], seated = [], desks = [], couchBack = [], onCouch = [], couchFront = [], over = [], walkers = [], top = [];
+    // Something new (a room, a desk, a station, the bin) fades in: a veil of the
+    // background's color over it, fading out. Not in the first seconds.
+    const veils = [], drawn = new Set();
+    const reveal = (key, xu, yu, wu, hu) => {
+      drawn.add(key);
+      if (!this.revealed.has(key)) {
+        this.revealed.add(key);
+        if (settled) {
+          this.fading[key] = 1;
+          cx.timer.after(40, (cx) => {
+            this.fading[key] = 0;
+            cx.notify();
+            cx.timer.after(700, (cx) => { delete this.fading[key]; cx.notify(); });
+          });
+        }
+      }
+      if (this.fading[key] === undefined) return;
+      veils.push(this.box(xu, yu, wu, hu).id(`veil-${key}`).bg("#ece6da").opacity(this.fading[key])
+        .transition("opacity", { duration: 600, easing: "ease-out" }));
+    };
+    const blockTop = -Math.ceil(this.oy / S);
+    for (const r of allRooms) {
+      reveal(`room-${r.space.id}`, r.x, blockTop, r.w + DIVIDER, ROOM_FLOOR - blockTop);
+      r.agents.forEach((a) => { const sl = deskOf[a.address].slot; reveal(`desk-${a.address}`, sl.x0, 19, sl.w, ROOM_FLOOR - 19); });
+    }
+    lay.stations.forEach((st, i) => reveal(`station-${i}-${st.kind}`, st.x, 8, STATIONS[st.kind].w + 4, ROOM_FLOOR - 8));
+    if (binW) reveal("bin", 0, 30, binW - DIVIDER, ROOM_FLOOR - 30);
+    for (const k of [...this.revealed]) if (!drawn.has(k)) this.revealed.delete(k);
 
     // The floor: wood in the rooms, tiles in the corridor, across the whole strip.
     for (let x = 0; x < annexX; x += SIZE["floor-wood"][0]) back.push(this.img("floor-wood", x, WALL_H));
@@ -1307,11 +1415,14 @@ export default class OfficeRooms extends View {
       const remote = deskOf[a.address].room.remote;
       const headed = this.trip[a.address]?.to === "couch" ? ["chat", "sleep", "sip", "munch", "play"] : [];
       // On a break they may go to another station any time: all its poses too.
-      const next = remote ? ["idle", "wave"] : this.spot[a.address] === "couch" && !this.trip[a.address]
+      const next = remote ? ["idle", "wave", "walk", "run"] : this.spot[a.address] === "couch" && !this.trip[a.address]
         ? ["walk", "run", "idle", "chat", "sleep", "sip", "munch", "play"]
         : ["idle", "wave", "cheer", "walk", "run", ...headed];
       for (const anim of next) preload.add(`${who}-${anim}`);
       const trip = this.trip[a.address];
+      const tip = `${a.space_name} · ${a.title || a.app || "agent"}`;
+      this.lastSeen[a.address] = { who, tip, machine: deskOf[a.address].room.space.machine ?? null, pos: trip ? trip.target
+        : this.spot[a.address] === "couch" ? seatAt(this.seat[a.address] ?? 0) : deskAt(a.address) };
       if (trip) {
         walkers.push(person(a, `${who}-${trip.run ? "run" : "walk"}`, trip.target, trip.dur));
       } else if (this.spot[a.address] === "couch") {
@@ -1341,6 +1452,18 @@ export default class OfficeRooms extends View {
       }
     }
 
+    // Those walking out, fading at the door.
+    for (const [k, g] of Object.entries(this.ghosts)) {
+      const name = `${g.who}-${g.run ? "run" : "walk"}`;
+      if (!SIZE[name]) continue;
+      preload.add(name);
+      const [w, h] = SIZE[name];
+      walkers.push(div().id(`p-${k}`).absolute().left(this.ox + g.target.x * S).top(this.oy + g.target.y * S).w(w * S).h(h * S)
+        .opacity(g.fade ? 0 : 1)
+        .transition("left", { duration: g.dur, easing: "linear" }).transition("top", { duration: g.dur, easing: "linear" })
+        .transition("opacity", { duration: 400 }).tooltip(`${g.tip} · left`).child(image(this.pic(name)).size_full()));
+    }
+
     // Pictures are read the first time they're drawn: keep everyone's poses drawn,
     // tiny and nearly invisible, so nobody blinks out when they change pose.
     const warm = div().absolute().left(0).top(0).w(1).h(1).overflow_hidden().opacity(0.01)
@@ -1353,6 +1476,6 @@ export default class OfficeRooms extends View {
     this.started = true;
     return div().id("office-rooms").size_full().relative().overflow_hidden().bg("#ece6da")
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
-      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...shade, ...glows, ...over, ...walkers, ...top]);
+      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...veils, ...shade, ...glows, ...over, ...walkers, ...top]);
   }
 }
