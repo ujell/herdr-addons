@@ -8,7 +8,7 @@
 // they work. An agent's clothes say which model it runs.
 // Hover anyone to see what they're on; click them to go to their terminal.
 import { View, div, image } from "gpui-kit";
-import { agents, spaces, machines as hostMachines, shared, setShared, run, props } from "herdr";
+import { agents, spaces, terminals, machines as hostMachines, shared, setShared, run, props } from "herdr";
 import { SIZE, PEOPLE_PER_OUTFIT } from "./assets.js";
 
 // The scene, in art pixels (u). It is drawn at S px per u, 2 or 3.
@@ -45,6 +45,11 @@ const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
 const STARTED = "opencode.started";   // OpenCode sessions' start, from the spaces mod
 const SEEN = "office-rooms.seen";      // when this office first saw each other agent
 const TOKENS = "opencode.tokens";      // OpenCode sessions' tokens, from the spaces mod
+// Working, but only waiting on a shell command it started, not thinking: OpenCode
+// terminals running a shell (from the spaces mod), and agents whose status message
+// says a shell is still running (Claude Code: "1 shell still running").
+const SHELLS = "opencode.shells";
+const SHELL_MSG = /\bshells?\b.*\bstill running\b/i;
 // How messy a desk gets, level 1 to 6, by the session's tokens or, without
 // them, by its minutes.
 const CLUTTER_TOKENS = [100e3, 400e3, 1e6, 2.5e6, 6e6, 15e6];
@@ -1394,6 +1399,10 @@ export default class OfficeRooms extends View {
 
     // People.
     // rel: pos is inside a box of its own (the pod's window), not the scene.
+    const reports = new Map(terminals().map((t) => [t.address, t.report]));
+    const ocShells = shared(SHELLS) ?? {};
+    const waiting = (a) => a.status === "working"
+      && Boolean(a.waiting || ocShells[a.address] || SHELL_MSG.test(reports.get(a.address)?.msg ?? ""));
     const person = (a, name, pos, dur, rel = false) => {
       const [w, h] = SIZE[name];
       const [ox, oy] = rel ? [0, 0] : [this.ox, this.oy];
@@ -1401,7 +1410,7 @@ export default class OfficeRooms extends View {
       // nobody glides between the two kinds of position.
       return div().id(`${rel ? "pod" : "p"}-${a.address}`).absolute().left(ox + pos.x * S).top(oy + pos.y * S).w(w * S).h(h * S)
         .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
-        .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${a.status}`)
+        .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${waiting(a) ? "waiting on a shell" : a.status}`)
         .on_click(() => openTab(a))
         .child(image(this.pic(name)).size_full());
     };
@@ -1415,9 +1424,9 @@ export default class OfficeRooms extends View {
       const remote = deskOf[a.address].room.remote;
       const headed = this.trip[a.address]?.to === "couch" ? ["chat", "sleep", "sip", "munch", "play"] : [];
       // On a break they may go to another station any time: all its poses too.
-      const next = remote ? ["idle", "wave", "walk", "run"] : this.spot[a.address] === "couch" && !this.trip[a.address]
+      const next = remote ? ["idle", "wave", "wait", "walk", "run"] : this.spot[a.address] === "couch" && !this.trip[a.address]
         ? ["walk", "run", "idle", "chat", "sleep", "sip", "munch", "play"]
-        : ["idle", "wave", "cheer", "walk", "run", ...headed];
+        : ["idle", "wave", "cheer", "wait", "walk", "run", ...headed];
       for (const anim of next) preload.add(`${who}-${anim}`);
       const trip = this.trip[a.address];
       const tip = `${a.space_name} · ${a.title || a.app || "agent"}`;
@@ -1448,7 +1457,8 @@ export default class OfficeRooms extends View {
             .text_size(Math.max(9, textSize - 2)).text_color("#ffffff").whitespace_nowrap().truncate()
             .tooltip(room.space.name).child(room.space.name)));
       } else {
-        seated.push(person(a, `${who}-${a.status === "blocked" ? "wave" : a.status === "done" ? "cheer" : "idle"}`, deskAt(a.address), 1));
+        const pose = a.status === "blocked" ? "wave" : a.status === "done" ? "cheer" : waiting(a) ? "wait" : "idle";
+        seated.push(person(a, `${who}-${pose}`, deskAt(a.address), 1));
       }
     }
 

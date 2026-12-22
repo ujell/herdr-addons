@@ -180,6 +180,25 @@ ARMS = {
         "....cC.",
         ".....cC",
     ], -5, -8),
+    # Hands behind the head, elbows out: leaning back, waiting.
+    "behind": ([
+        "...cc",
+        "..cC.",
+        ".cC..",
+        "cC...",
+        "cC...",
+        "cC...",
+        "cC...",
+        ".cC..",
+        ".cC..",
+        ".cC..",
+        "..cC.",
+        "..cC.",
+        "..cC.",
+        "...cC",
+        "...cC",
+        "....c",
+    ], -3, -15),
     # The same, the hand a pixel lower: alternate with "up" to wave.
     "up2": ([
         "ss....",
@@ -291,6 +310,16 @@ ANIMATIONS = {
     # Dozing on the couch: seated, eyes shut, a slow breath.
     # Slow breathing: about three seconds a breath.
     "sleep": (400, [{"legs": "sit", "face": "blink", "bob": b} for b in (0, 0, 0, 0, 1, 1, 1, 1)]),
+    # Waiting on a command they started: leaning back, hands behind the head,
+    # a glance to each side now and then.
+    "wait": (300, [
+        {"arm_l": "behind", "arm_r": "behind"}, {"arm_l": "behind", "arm_r": "behind"},
+        {"arm_l": "behind", "arm_r": "behind", "bob": 1}, {"arm_l": "behind", "arm_r": "behind", "bob": 1},
+        {"arm_l": "behind", "arm_r": "behind", "head": (1, 0)}, {"arm_l": "behind", "arm_r": "behind", "head": (1, 0)},
+        {"arm_l": "behind", "arm_r": "behind", "face": "blink"}, {"arm_l": "behind", "arm_r": "behind"},
+        {"arm_l": "behind", "arm_r": "behind", "bob": 1}, {"arm_l": "behind", "arm_r": "behind", "head": (-1, 0)},
+        {"arm_l": "behind", "arm_r": "behind", "head": (-1, 0)}, {"arm_l": "behind", "arm_r": "behind"},
+    ]),
     # Waving with the viewer's-right hand.
     "wave": (180, [
         {"arm_r": "up"}, {"arm_r": "up2"}, {"arm_r": "up"}, {"arm_r": "up2"},

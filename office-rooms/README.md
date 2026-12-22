@@ -4,6 +4,10 @@ A pixel-art strip for a Herdr layout where every space with agents is a room in
 the space's color, with a desk per agent.
 
 - Working agents sit at their desk, and their laptop blinks.
+- Agents that are only waiting on a shell command lean back with their hands
+  behind their head. For OpenCode that's a running shell tool, seen by the
+  [spaces-agents](../spaces-agents/README.md) mod; for Claude Code, a status
+  saying a shell is still running.
 - Blocked agents wave with a red "!".
 - Done agents show a green check and wave both hands.
 - Idle agents get up and walk along the corridor at the front to the waiting
@@ -188,7 +192,8 @@ example `["games", "sofa"]`) to fix the order the waiting room's stations
 appear in, `"offline"` (a list of machine names) to show those machines
 as unreachable, `"waste"` (a number, 0 to 20) to fill the bin, and
 `"janitorEvery"` (seconds) to have the janitor come by more often. A demo
-agent can `arrive` and `leave` so many seconds after the office opens.
+agent can `arrive` and `leave` so many seconds after the office opens, and
+a working one with `"waiting": true` waits on a shell.
 
 ## The pictures
 
