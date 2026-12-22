@@ -1160,8 +1160,8 @@ def main():
     save_anim("rack-busy", [rack(f) for f in range(4)], 180, sizes)
     for color in GIT_LAMP:
         save_still(f"git-{color}", git_lamp(color), sizes)
-    save_still("camera", camera("off"), sizes)
-    save_anim("camera-rec", [camera("on"), camera("off")], 600, sizes)
+    # On a room's right wall, looking left into it.
+    save_anim("camera-rec", [ImageOps.mirror(camera("on")), ImageOps.mirror(camera("off"))], 600, sizes)
     save_anim("git-red-blink", [git_lamp("red"), git_lamp("red", False)], 500, sizes)
     save_still("plant", plant(), sizes)
     for kind in ("tall", "cactus", "flowers", "lamp"):

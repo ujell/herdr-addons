@@ -63,11 +63,13 @@ the space's color, with a desk per agent.
   gone home, and with nobody at work the lights are off over an empty desk.
   When the machine can't be reached, its whole office is dark and its board
   says OFFLINE.
-- A security camera hangs high in the waiting room's corner. Its red light
-  blinks while another computer's Herdr is connected to this one, as the
-  [remote-clients](../remote-clients/README.md) mod sees it (it has to be in
-  the layout too; it shares the shared `remote.clients` key). Hover the camera
-  for who.
+- While another computer's Herdr is connected to this one (someone controls
+  this computer from theirs), a security camera hangs high in the corner of
+  each of this office's rooms, its red light blinking. Nobody connected, no
+  cameras. Hover one for who. The
+  [remote-clients](../remote-clients/README.md) mod sees the connections: it
+  has to be in a layout on this computer too (it shares the shared
+  `remote.clients` key).
 - With a location set, the office follows the sun and the weather: at dusk the
   windows show a sunset, at night stars, and the lamps come on; clouds, rain,
   snow, fog or a storm show in the windows and the garden, and on a clear day

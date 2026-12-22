@@ -1147,12 +1147,26 @@ export default class OfficeRooms extends View {
       }
       return out;
     };
+    // While another computer's Herdr is connected to this one (from the
+    // remote-clients mod), a security camera hangs high in each of this office's
+    // rooms, its red light blinking. Nobody connected: no cameras.
+    const clients = shared(REMOTE_CLIENTS);
+    const watched = Number.isFinite(demo().connected) ? demo().connected : clients?.count ?? 0;
+    const camera = (r) => {
+      if (!(watched > 0)) return;
+      const [cw, ch] = SIZE["camera-rec"];
+      back.push(this.box(r.x + r.w - cw - 2, -TOP_BAND + 2, cw, ch).id(`camera-${r.space.id}`)
+        .tooltip(clients?.tip || `${watched} other computer${watched === 1 ? "" : "s"} connected`)
+        .child(image(this.pic("camera-rec")).size_full()));
+    };
     for (const r of lay.placed) {
       wall(r.x, r.w, tint(r.color, 0.84), tint(r.color, 0.72), tint(r.color, 0.45));
       const name = r.space.name;
       over.push(plate(r.x + 4, r.w - 8, name, r.color, r.space.machine ? `${name} on ${r.space.machine}` : name,
         () => run("space.select", { id: r.space.id })));
-      decorate(r);
+      // Nothing else on the wall where the camera hangs.
+      decorate(r, watched > 0 ? [r.x + r.w - SIZE["camera-rec"][0] - 4, r.x + r.w] : null);
+      camera(r);
       // The wall to the next room, down to the corridor.
       divider(r.x + r.w);
 
@@ -1538,16 +1552,6 @@ export default class OfficeRooms extends View {
       }
     }
     over.push(plate(waitPlateX, 40, "waiting room", "#8fb39a"));
-    // A security camera high in the corner: its red light blinks while another
-    // computer's Herdr is connected to this one (from the remote-clients mod).
-    const clients = shared(REMOTE_CLIENTS);
-    const watched = Number.isFinite(demo().connected) ? demo().connected : clients?.count ?? 0;
-    const cam = watched > 0 ? "camera-rec" : "camera";
-    back.push(this.box(lay.waitX + 2, -TOP_BAND + 2, SIZE[cam][0], SIZE[cam][1]).id("camera")
-      .tooltip(watched > 0 ? (clients?.tip || `${watched} computer${watched === 1 ? "" : "s"} connected`)
-        : clients?.unknown ? `Can't tell who's connected: ${clients.tip}`
-        : clients ? "No other computer connected" : "Who's connected shows with the remote-clients mod in the layout")
-      .child(image(this.pic(cam)).size_full()));
     for (const st of lay.stations) {
       if (st.kind === "sofa") {
         couchBack.push(this.img("couch", st.x, COUCH_TOP));
