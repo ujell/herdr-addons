@@ -993,6 +993,37 @@ def street_lamp(lit):
             "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", "..pp..", ".pppp."]
     return sprite(grid, {"y": "#ffe9a0" if lit else "#d8dde4", "p": "#4a5262"})
 
+
+RACK_UNITS = 5
+
+
+def rack(frame=None):
+    """A server rack for a terminal (12 wide): five units, each with a drive bay, a
+    power light and an activity light. frame None: idle, only the power lights on;
+    else a frame of the activity lights blinking."""
+    rows = ["CCCCCCCCCC", "CvCvCvCvCC", "CCCCCCCCCC"]
+    for k in range(RACK_UNITS):
+        if frame is None:
+            act = "o"
+        else:
+            # Each unit blinks in its own rhythm; two in amber.
+            on = (frame * 3 + k * 5 + (frame * k) % 3) % 4 < 2
+            act = ("a" if k in (1, 4) else "g") if on else "o"
+        rows += ["Cdddu" + act * 2 + "uPC", "CuuuuuuuuC", "CCCCCCCCCC"]
+    rows += [".CC....CC."]
+    return sprite(rows, {"C": "#3a3f4a", "v": "#2a2e36", "u": "#5c6678", "d": "#2f3542",
+                         "P": "#4f9a5a", "o": "#2a2e36", "g": "#9bff8a", "a": "#ffb84a"})
+
+
+GIT_LAMP = {"gray": "#c8ccd4", "green": "#6ee07a", "amber": "#ffc24a", "blue": "#6aa8ff", "red": "#ff5a4a"}
+
+
+def git_lamp(color, lit=True):
+    """A small lamp on a post, beside a desk: its color is the folder's git status."""
+    c = GIT_LAMP[color] if lit else "#7a6a6a"
+    grid = [".ggg.", "ghggg", "ggggg", ".ggg.", "..p..", "..p..", "..p..", "..p..", ".ppp."]
+    return sprite(grid, {"g": c, "h": "#ffffff" if lit else c, "p": "#4a5262"})
+
 # ---------------------------------------------------------------- output
 
 
@@ -1110,6 +1141,11 @@ def main():
     save_still("bird-sleep", bird("sit"), sizes)
     save_still("street-lamp", street_lamp(False), sizes)
     save_still("street-lamp-on", street_lamp(True), sizes)
+    save_still("rack", rack(), sizes)
+    save_anim("rack-busy", [rack(f) for f in range(4)], 180, sizes)
+    for color in GIT_LAMP:
+        save_still(f"git-{color}", git_lamp(color), sizes)
+    save_anim("git-red-blink", [git_lamp("red"), git_lamp("red", False)], 500, sizes)
     save_still("plant", plant(), sizes)
     for kind in ("tall", "cactus", "flowers", "lamp"):
         save_still(f"pot-{kind}" if kind != "lamp" else "floor-lamp", floor_deco(kind), sizes)

@@ -8,7 +8,7 @@
 // they work. An agent's clothes say which model it runs.
 // Hover anyone to see what they're on; click them to go to their terminal.
 import { View, div, image } from "gpui-kit";
-import { agents, spaces, terminals, machines as hostMachines, shared, setShared, run, props } from "herdr";
+import { agents, spaces, terminals, panes, exec, window, machines as hostMachines, shared, setShared, run, props } from "herdr";
 import { SIZE, PEOPLE_PER_OUTFIT } from "./assets.js";
 
 // The scene, in art pixels (u). It is drawn at S px per u, 2 or 3.
@@ -38,7 +38,7 @@ const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flo
   .map((k) => `picture-${k}`);
 const DECOS = ["clock", "shelf", "calendar", "cork", "hanging", "rocket"].map((k) => `deco-${k}`);
 const POTS = ["pot-tall", "pot-cactus", "pot-flowers", "floor-lamp", "plant"];
-const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit", "dog-r", "dog-l", "dog-walk-r", "dog-walk-l", "cat-r", "cat-l", "cat-walk-r", "cat-walk-l", "rabbit", "butterfly-a", "butterfly-b", "janitor-walk", "janitor-idle"]); // animated: .webp
+const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit", "dog-r", "dog-l", "dog-walk-r", "dog-walk-l", "cat-r", "cat-l", "cat-walk-r", "cat-walk-l", "rabbit", "butterfly-a", "butterfly-b", "janitor-walk", "janitor-idle", "rack-busy", "git-red-blink"]); // animated: .webp
 const FLOWERS = ["bush", "bush-pink", "bush-yellow", "pot-flowers", "tulips-red", "tulips-yellow", "tulips-purple", "tulips-pink", "sunflower", "daisies"];
 const WAIT_EXTRA = 60;       // room the waiting room gets beyond what it needs, before a garden
 const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
@@ -63,6 +63,17 @@ const SUB_MAX = 3;                     // screens shown; more get a "+N"
 const MONO = "Geist Mono";   // Herdr's own monospace font, for the boards
 const BREAK_MS = 30000;      // how often someone on a break may get up for something else
 const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
+// Terminals that aren't agents: a server rack each, at the end of their space's
+// room, its lights blinking while a command runs.
+const RACK_W = 14;           // a rack's place
+const RACK_MAX = 3;          // racks shown in a room; more get a "+N"
+// The git status of each agent's folder: a lamp on the floor right of its desk.
+const GIT_W = 8;             // the desk's place grows by this for it
+const GIT_EVERY = 15000;     // how often the folders are looked at
+const GIT_DEMO = { clean: {}, changes: { changes: 3 }, ahead: { ahead: 2 }, behind: { behind: 1 }, conflict: { conflicts: 1, changes: 1 } };
+// Gardens between the other machines' offices, when there's room: at most this wide.
+const GARDEN_BETWEEN_MAX = 110;
+const GARDEN_KEEP = 130;     // what ours keeps first (room for the doghouse)
 
 // The waiting room's stations, added as more agents are idle, in an order picked
 // at random each time the office opens. Each has places (slots) for a few people:
@@ -136,32 +147,72 @@ function subagentsOf(a) {
 }
 
 // A room's desks: each agent's slot, wider by a screen per subagent shown (the
-// first on the right, the second on the left, the third on the right again).
+// first on the right, the second on the left, the third on the right again), and
+// by the git lamp right of the desk when its folder is a repository (r.lamps).
 // cx: the middle of the agent's own place; left/right: screens either side.
-function slotsOf(agents, x0) {
+function slotsOf(r, x0) {
   let x = x0 + 6;
-  return agents.map((a) => {
+  return r.agents.map((a, i) => {
     const subs = subagentsOf(a);
     const shown = Math.min(SUB_MAX, subs.length);
     const left = shown >= 2 ? 1 : 0, right = shown - left;
-    const w = SLOT + SUB_W * shown;
-    const slot = { x0: x, w, cx: x + SLOT / 2 + SUB_W * left, left, right, subs };
+    const lamp = Boolean(r.lamps?.[i]);
+    const w = SLOT + SUB_W * shown + (lamp ? GIT_W : 0);
+    const slot = { x0: x, w, cx: x + SLOT / 2 + SUB_W * left, left, right, subs, lamp };
     x += w;
     return slot;
   });
 }
-const roomWidth = (agents) => ROOM_PAD + agents.reduce((n, a) => n + SLOT + SUB_W * Math.min(SUB_MAX, subagentsOf(a).length), 0);
+const racksOf = (r) => Math.min(RACK_MAX, r.terms?.length ?? 0);
+// The desks, then the racks.
+const roomWidth = (r) => ROOM_PAD + slotsOf(r, 0).reduce((n, s) => n + s.w, 0) + RACK_W * racksOf(r);
+
+// `git status --porcelain=v2 --branch` -> { branch, upstream, ahead, behind, changes, conflicts }.
+function parseGit(text) {
+  const g = { branch: null, upstream: false, ahead: 0, behind: 0, changes: 0, conflicts: 0 };
+  for (const line of String(text).split(/\r?\n/)) {
+    if (line.startsWith("# branch.head ")) g.branch = line.slice(14);
+    else if (line.startsWith("# branch.upstream ")) g.upstream = true;
+    else if (line.startsWith("# branch.ab ")) {
+      const m = /\+(\d+) -(\d+)/.exec(line);
+      if (m) { g.ahead = Number(m[1]); g.behind = Number(m[2]); }
+    } else if (line.startsWith("u ")) g.conflicts++;
+    else if (/^[12?] /.test(line)) g.changes++;
+  }
+  return g;
+}
+// The lamp: red (blinking) with conflicts, amber with changes not committed, blue
+// with commits to push or pull, else green; gray until it's known.
+function gitLamp(g) {
+  if (!g) return "git-gray";
+  return g.conflicts ? "git-red-blink" : g.changes ? "git-amber" : g.ahead || g.behind ? "git-blue" : "git-green";
+}
+function gitTip(g, branch) {
+  if (!g) return `git: ${branch ?? "?"}`;
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const bits = [
+    g.conflicts && n(g.conflicts, "conflict", "conflicts"),
+    g.changes && `${n(g.changes, "file", "files")} changed`,
+    g.ahead && `${g.ahead} to push`,
+    g.behind && `${g.behind} to pull`,
+  ].filter(Boolean);
+  if (!bits.length) bits.push(g.upstream ? "clean, in sync" : "clean");
+  if (!g.upstream && g.branch) bits.push("no upstream");
+  return `git: ${g.branch ?? branch ?? "?"} · ${bits.join(" · ")}`;
+}
 
 // For trying the scene without those agents: the "demo" prop adds made-up spaces
 // and agents, e.g. { "spaces": [{ "id": "d1", "name": "api", "machine": "box" }],
 // "agents": [{ "space": "d1", "status": "working" }] }; "only": true leaves out the
 // real ones, "doorOpen": true starts with the free rooms' door open, "offline"
 // lists machines to show as unreachable. A demo agent may "arrive" and "leave"
-// so many seconds after the office opens.
+// so many seconds after the office opens, and have a "git" status: "clean",
+// "changes", "ahead", "behind" or "conflict". "terminals" adds terminals that
+// aren't agents: [{ "space": "d1", "name": "npm", "running": true }].
 const OPENED = Date.now();
 function demo() {
   const d = props()?.demo;
-  if (!d || typeof d !== "object") return { spaces: [], agents: [], only: false, offline: [] };
+  if (!d || typeof d !== "object") return { spaces: [], agents: [], terminals: [], only: false, offline: [] };
   const sp = Array.isArray(d.spaces) ? d.spaces : [];
   const names = Object.fromEntries(sp.map((s) => [s.id, s.name]));
   const now = (Date.now() - OPENED) / 1000;
@@ -169,7 +220,11 @@ function demo() {
     address: `demo/${i}`, pane: null, tab: null, tab_index: 1, tab_name: "demo", app: "demo", title: "demo",
     space_name: names[a.space] ?? a.space, ...a,
   })).filter((a) => !(Number(a.arrive) > now) && !(Number(a.leave) <= now));
-  return { spaces: sp.map((s) => ({ machine: null, ...s })), agents: ag, only: d.only === true,
+  const terms = (Array.isArray(d.terminals) ? d.terminals : []).map((t, i) => ({
+    address: `demo-t/${i}`, pane: null, tab: null, space: t.space, title: t.name ?? "zsh",
+    program: { name: t.running ? (t.name ?? "npm") : "zsh", shell: !t.running },
+  }));
+  return { spaces: sp.map((s) => ({ machine: null, ...s })), agents: ag, terminals: terms, only: d.only === true,
     offline: Array.isArray(d.offline) ? d.offline : [] };
 }
 
@@ -345,6 +400,10 @@ export default class OfficeRooms extends View {
     this.seen = { ...(shared(SEEN) ?? {}) };
     this.clutterKey = "";
     cx.timer.after(0, (cx) => this.track(cx));
+    // Each agent's folder's git status, for the lamp by its desk.
+    this.git = {};
+    cx.timer.after(1000, (cx) => this.pollGit(cx));
+    cx.timer.every(GIT_EVERY, (cx) => this.pollGit(cx));
     cx.timer.every(60000, (cx) => {
       const dark = darkness();
       if (Math.abs(dark - this.dark) > 0.01) { this.dark = dark; cx.notify(); }
@@ -462,14 +521,38 @@ export default class OfficeRooms extends View {
       if (!bySpace.has(a.space)) bySpace.set(a.space, []);
       bySpace.get(a.space).push(a);
     }
+    // Terminals that aren't agents (no status), by space.
+    const spaceOfTab = new Map(all.flatMap((s) => (s.tabs ?? []).map((t) => [t.id, s.id])));
+    const paneList = fake.only ? [] : panes();
+    const plain = [
+      ...paneList.filter((p) => p.terminal && !p.status && !p.program?.agent).map((p) => ({
+        address: p.terminal, pane: p.pane, tab: p.tab, space: spaceOfTab.get(p.tab), title: p.name || p.title, program: p.program,
+      })),
+      ...fake.terminals,
+    ];
+    const termsBySpace = new Map();
+    for (const t of plain) {
+      if (!termsBySpace.has(t.space)) termsBySpace.set(t.space, []);
+      termsBySpace.get(t.space).push(t);
+    }
+    // An agent's folder, when it's a git repository (the pane knows its branch).
+    const paneOf = new Map(paneList.map((p) => [p.pane, p]));
+    const repo = (a) => {
+      if (a.git) return { key: `demo:${a.address}`, demo: GIT_DEMO[a.git] ?? {}, branch: "main" };
+      const p = paneOf.get(a.pane);
+      if (!p?.branch || !p.cwd) return null;
+      const machine = machineOf.get(a.space) ?? null;
+      return { key: `${machine ?? ""}\n${p.cwd}`, cwd: p.cwd, machine, branch: p.branch };
+    };
+    const room = (s, here) => ({ space: s, agents: here, terms: termsBySpace.get(s.id) ?? [], lamps: here.map((a) => Boolean(repo(a))), color: spaceColor(s) });
     const rooms = [], free = [], machines = new Map();
     for (const s of all) {
       const here = bySpace.get(s.id);
       if (s.machine) {
         if (!machines.has(s.machine)) machines.set(s.machine, { rooms: [], free: [] });
-        if (here?.length) machines.get(s.machine).rooms.push({ space: s, agents: here, color: spaceColor(s) });
+        if (here?.length) machines.get(s.machine).rooms.push(room(s, here));
         else machines.get(s.machine).free.push(s);
-      } else if (here?.length) rooms.push({ space: s, agents: here, color: spaceColor(s) });
+      } else if (here?.length) rooms.push(room(s, here));
       else free.push(s);
     }
     // A style each, by name, the next free one when two machines would match.
@@ -481,7 +564,34 @@ export default class OfficeRooms extends View {
       const offline = fake.offline.includes(name) || hostMachines().some((h) => h.name === name && h.layout === "unavailable");
       return { name, ...m, style: STYLES[k], offline };
     });
-    return { list, rooms, free, machines: out };
+    return { list, rooms, free, machines: out, repo };
+  }
+
+  // Looks at each agent's repository's git status now and then (not while the
+  // window is in the background, after the first look), without taking git's locks.
+  pollGit(cx) {
+    if (this.gitBusy || (window()?.active === false && this.gitKey !== undefined)) return;
+    const { list, repo } = this.plan();
+    const want = new Map();
+    for (const a of list) {
+      const r = repo(a);
+      if (r?.cwd) want.set(r.key, r);
+    }
+    if (!want.size) return;
+    this.gitBusy = true;
+    cx.spawn(async (cx) => {
+      const next = {};
+      await Promise.all([...want.values()].map(async (r) => {
+        try {
+          const out = await exec("git", ["--no-optional-locks", "status", "--porcelain=v2", "--branch"],
+            { cwd: r.cwd, on: r.machine, timeout: 8000 });
+          if (out.code === 0) next[r.key] = parseGit(out.stdout);
+        } catch { /* No git there, or the machine is away: the lamp stays gray. */ }
+      }));
+      this.gitBusy = false;
+      const key = JSON.stringify(next);
+      if (key !== this.gitKey) { this.gitKey = key; this.git = next; cx.notify(); }
+    });
   }
 
   // Where everything goes, in u, for a given number of waiting room places and
@@ -492,7 +602,7 @@ export default class OfficeRooms extends View {
     let x = startX;
     const placed = [];
     for (const r of rooms) {
-      const w = roomWidth(r.agents);
+      const w = roomWidth(r);
       placed.push({ ...r, x, w });
       x += w + DIVIDER;
     }
@@ -522,7 +632,7 @@ export default class OfficeRooms extends View {
       let ix = hall + LOBBY_W + DIVIDER;
       const inner = [];
       for (const r of m.rooms) {
-        const w = roomWidth(r.agents);
+        const w = roomWidth(r);
         inner.push({ ...r, x: ix, w, remote: true });
         ix += w + DIVIDER;
       }
@@ -678,7 +788,7 @@ export default class OfficeRooms extends View {
 
   render(cx) {
     const { width: W, height: H } = this.size;
-    const { list, rooms, free, machines } = this.plan();
+    const { list, rooms, free, machines, repo } = this.plan();
     const seatCount = this.seats(list);
     // A station, once there, stays while the office is open, so the office doesn't
     // change size each time someone comes back to work; unless it no longer fits.
@@ -698,17 +808,33 @@ export default class OfficeRooms extends View {
     // Width to spare: the waiting room takes a little; the rest, if it's enough,
     // is a garden between a brick wall of ours and the other machines'.
     const slack = widthU - needU;
-    let gardenW = slack - Math.min(slack, WAIT_EXTRA) - WALL_W;
+    // With more machines and room enough, smaller gardens between their offices
+    // too (each behind a brick wall closing the office before it): once ours has
+    // GARDEN_KEEP, as many as fit at least GARDEN_MIN each, from the first gap on.
+    const rest = slack - Math.min(slack, WAIT_EXTRA);
+    let between = 0, betweenW = 0;
+    for (let k = lay.buildings.length - 1; k >= 1; k--) {
+      const share = Math.floor((rest - WALL_W - GARDEN_KEEP - k * WALL_W) / k);
+      if (share >= GARDEN_MIN) { between = k; betweenW = Math.min(GARDEN_BETWEEN_MAX, share); break; }
+    }
+    let gardenW = rest - WALL_W - between * (WALL_W + betweenW);
     if (gardenW < GARDEN_MIN) gardenW = 0;
     const waitW = lay.waitMin + (gardenW ? Math.min(slack, WAIT_EXTRA) : slack);
     const gardenX = lay.waitX + waitW + (gardenW ? WALL_W : 0);
     const annexX = gardenX + gardenW;
-    for (const b of lay.buildings) {
-      b.x += annexX;
-      b.hall += annexX;
-      b.end += annexX;
-      for (const r of b.rooms) r.x += annexX;
-    }
+    const gardensBetween = []; // { x, w }: after a building, behind its closing wall
+    let shift = annexX;
+    lay.buildings.forEach((b, i) => {
+      if (i > 0 && i <= between) {
+        const prev = lay.buildings[i - 1];
+        gardensBetween.push({ x: prev.end + WALL_W, w: betweenW, wall: prev.end });
+        shift += WALL_W + betweenW;
+      }
+      b.x += shift;
+      b.hall += shift;
+      b.end += shift;
+      for (const r of b.rooms) r.x += shift;
+    });
     const allRooms = [...lay.placed, ...lay.buildings.flatMap((b) => b.rooms)];
     const textSize = S === 3 ? 12 : 10;
     // Evening and night: darker, the sky in the windows changes and the lamps come on.
@@ -721,7 +847,7 @@ export default class OfficeRooms extends View {
     // Desks and waiting room places, in u.
     const deskOf = {};
     for (const r of allRooms) {
-      r.slots = slotsOf(r.agents, r.x);
+      r.slots = slotsOf(r, r.x);
       r.agents.forEach((a, i) => { deskOf[a.address] = { cx: r.slots[i].cx, room: r, index: i, slot: r.slots[i] }; });
     }
     // Slot i: its station and where its person is.
@@ -835,6 +961,8 @@ export default class OfficeRooms extends View {
     for (const r of allRooms) {
       reveal(`room-${r.space.id}`, r.x, blockTop, r.w + DIVIDER, ROOM_FLOOR - blockTop);
       r.agents.forEach((a) => { const sl = deskOf[a.address].slot; reveal(`desk-${a.address}`, sl.x0, 19, sl.w, ROOM_FLOOR - 19); });
+      const n = racksOf(r);
+      r.terms.slice(0, n).forEach((t, k) => reveal(`rack-${t.address}`, r.x + r.w - 6 - RACK_W * (n - k), 47 - SIZE.rack[1] - 1, RACK_W, ROOM_FLOOR - 46 + SIZE.rack[1]));
     }
     lay.stations.forEach((st, i) => reveal(`station-${i}-${st.kind}`, st.x, 8, STATIONS[st.kind].w + 4, ROOM_FLOOR - 8));
     if (binW) reveal("bin", 0, 30, binW - DIVIDER, ROOM_FLOOR - 30);
@@ -976,6 +1104,43 @@ export default class OfficeRooms extends View {
           .text_size(textSize).font_semibold().text_color("#2b2020").whitespace_nowrap().truncate()
           .tooltip(modelOf(a) || name).child(name));
     };
+    // The git lamp on the floor right of the desk (in its slot's extra room).
+    const gitLampOf = (a, slot) => {
+      if (!slot.lamp) return [];
+      const r = repo(a);
+      if (!r) return [];
+      const g = r.demo ? { branch: r.branch, upstream: true, ahead: 0, behind: 0, changes: 0, conflicts: 0, ...r.demo } : this.git?.[r.key];
+      const name = gitLamp(g);
+      const [w, h] = SIZE[name];
+      return [this.box(slot.x0 + slot.w - GIT_W, ROOM_FLOOR - h, w, h).id(`git-${a.address}`)
+        .tooltip(gitTip(g, r.branch)).child(image(this.pic(name)).size_full())];
+    };
+    // The room's racks, at its end: one per terminal that isn't an agent, its
+    // lights blinking while a command runs; "+N" over the last for more.
+    const racks = (r) => {
+      const n = racksOf(r);
+      if (!n) return [];
+      const out = [];
+      const x0 = r.x + r.w - 6 - RACK_W * n;
+      const [rw, rh] = SIZE.rack;
+      r.terms.slice(0, n).forEach((t, k) => {
+        const busy = t.program && !t.program.shell;
+        const x = x0 + k * RACK_W + 1;
+        const what = t.program?.name ?? "shell";
+        out.push(this.box(x, 47 - rh, rw, rh).id(`rack-${t.address}`)
+          .tooltip(busy ? `${r.space.name} · running ${what}` : `${r.space.name} · ${what}, waiting for a command`)
+          .when(Boolean(t.tab), (el) => el.cursor_pointer().on_click(() => openTab(t)))
+          .child(image(this.pic(busy ? "rack-busy" : "rack")).size_full()));
+      });
+      const more = r.terms.length - n;
+      if (more > 0) {
+        out.push(this.box(x0 + (n - 1) * RACK_W, 47 - rh - 7, RACK_W, 6).flex().items_center().justify_center().child(
+          div().px(S).h(6 * S).flex().items_center().bg("#ffffff").border_1().border_color(OUTLINE).rounded(2 * S)
+            .text_size(Math.max(9, textSize - 2)).font_bold().text_color("#2b2020").whitespace_nowrap()
+            .tooltip(r.terms.slice(n).map((t) => t.program?.name ?? "shell").join(", ")).child(`+${more}`)));
+      }
+      return out;
+    };
     for (const r of lay.placed) {
       wall(r.x, r.w, tint(r.color, 0.84), tint(r.color, 0.72), tint(r.color, 0.45));
       const name = r.space.name;
@@ -997,6 +1162,7 @@ export default class OfficeRooms extends View {
           .on_click(() => openTab(a))));
         desks.push(...subScreens(a, d.slot));
         desks.push(providerTag(a, d.cx));
+        desks.push(...gitLampOf(a, d.slot));
         desks.push(...mess.items);
         // Flowers on some desks, until the mug needs the room.
         const h = hashOf(a.address);
@@ -1008,6 +1174,7 @@ export default class OfficeRooms extends View {
           if (a.status === "done") over.push(this.img("bubble-done", d.cx + 6, 2));
         }
       });
+      desks.push(...racks(r));
     }
 
     // A door to the free rooms in a hall (key: whose), a sign above it. Clicked, it
@@ -1153,28 +1320,31 @@ export default class OfficeRooms extends View {
           desks.push(st.screen === "monitor" ? this.img(on ? "monitor-on" : "monitor-off", d.cx + 5, DESK_TOP - 10)
             : this.img(on ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
           desks.push(providerTag(a, d.cx));
+          desks.push(...gitLampOf(a, d.slot));
           desks.push(...mess.items);
           if (a.status === "blocked") over.push(this.bobbing("bubble-alert", d.cx + 6, 1, 1, 700));
         });
+        desks.push(...racks(r));
       }
     }
 
     // The garden: outside our brick wall, sky over a fence, grass, a stepping-stone
     // path, trees and bushes, a lamp, birds on the fence and, by day, in the air.
-    this.garden = null; // nothing to stir without a garden
-    if (gardenW) {
-      const sceneTop = -Math.ceil(this.oy / S);
-      const g0 = gardenX, g1 = gardenX + gardenW;
+    // Smaller ones between the other machines' offices have only the plants and
+    // the lamp (main: ours, with the sun or the moon and room for the doghouse).
+    const sceneTop = -Math.ceil(this.oy / S);
+    const gardenScenery = (g0, gardenW, main) => {
+      const g1 = g0 + gardenW;
       const overcast = weather !== "clear";
       const skyH = this.oy + (WALL_H - 2) * S;
       back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(skyH)
         .bg(overcast ? mix(skyAt(dark), dark >= 0.75 ? "#20242e" : "#a8b0b8", 0.6) : skyAt(dark)));
       // Clear: the sun by day, the moon and stars at night.
       const skyTop = Math.min(-TOP_BAND + 2, -Math.floor(this.oy / S) + 3);
-      if (!overcast && dark < 0.75) back.push(this.img("sun", g1 - 30, skyTop + (dark >= 0.3 ? 12 : 0)));
+      if (main && !overcast && dark < 0.75) back.push(this.img("sun", g1 - 30, skyTop + (dark >= 0.3 ? 12 : 0)));
       if (!overcast && dark >= 0.75) {
-        back.push(this.img("moon", g1 - 30, skyTop));
-        let st = this.picFrom * 31 + 7;
+        if (main) back.push(this.img("moon", g1 - 30, skyTop));
+        let st = this.picFrom * 31 + 7 + g0;
         for (let k = 0; k < Math.floor(gardenW / 25); k++) {
           st = (st * 1103515245 + 12345) >>> 0;
           back.push(this.img("star", g0 + 4 + (st % (gardenW - 40)), skyTop + ((st >>> 8) % 14)));
@@ -1194,7 +1364,7 @@ export default class OfficeRooms extends View {
       back.push(tiles("grass-path", g0, ROOM_FLOOR, gardenW, blockU - ROOM_FLOOR - sceneTop + 2));
       back.push(tiles("fence", g0, WALL_H - 11, gardenW, SIZE.fence[1]));
       // Plants along it, a tree every so often, picked by the session's seed.
-      let seed = this.picFrom * 7919 + 13;
+      let seed = this.picFrom * 7919 + 13 + (main ? 0 : g0 * 31);
       const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) % 1000) / 1000;
       // A tree every 60 or so (a big one or a small one), bushes and flowers between;
       // in a garden big enough, a doghouse after the first tree.
@@ -1204,7 +1374,7 @@ export default class OfficeRooms extends View {
         const big = rnd() < 0.6;
         plants.push({ kind: big ? "tree-big" : "tree", x });
         x += SIZE[big ? "tree-big" : "tree"][0] + 4;
-        if (doghouseX === null && gardenW >= 130) {
+        if (main && doghouseX === null && gardenW >= 130) {
           doghouseX = x + 2;
           x += SIZE.doghouse[0] + 22; // and room for the dog in front
         }
@@ -1219,6 +1389,31 @@ export default class OfficeRooms extends View {
         x += 4;
       }
       for (const p of plants) back.push(this.img(p.kind, p.x, 47 - SIZE[p.kind][1]));
+      back.push(this.img(lit ? "street-lamp-on" : "street-lamp", g1 - 12, 47 - SIZE["street-lamp"][1]));
+      if (lit) glows.push(this.img("glow-pool", g1 - 24, 44));
+      return { plants, rnd, doghouseX };
+    };
+    // Rain or snow falling over a garden; fog in front; outside, night is darker
+    // than in the lit offices.
+    const gardenWeather = (g0, gardenW) => {
+      if (FALLING.has(weather)) {
+        back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(this.oy + ROOM_FLOOR * S).overflow_hidden()
+          .child(tiles(weather === "snow" ? "snow" : "rain", 0, -Math.ceil(this.oy / S), gardenW, ROOM_FLOOR + Math.ceil(this.oy / S))));
+      }
+      if (weather === "fog") back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(H).bg(dark >= 0.75 ? "#3a404c80" : "#eef0f2a0"));
+      if (dark > 0) back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(H)
+        .bg(`#0c1030${Math.round(dark * 0.35 * 255).toString(16).padStart(2, "0")}`));
+    };
+    // Between the other machines' offices: a brick wall closing the one before.
+    for (const g of gardensBetween) {
+      gardenScenery(g.x, g.w, false);
+      gardenWeather(g.x, g.w);
+      back.push(tiles("brick", g.wall, sceneTop, WALL_W, blockU + 2).border_l_1().border_r_1().border_color(OUTLINE));
+    }
+    this.garden = null; // nothing to stir without a garden
+    if (gardenW) {
+      const g0 = gardenX;
+      const { plants, rnd, doghouseX } = gardenScenery(g0, gardenW, true);
       // Animals: a dog by its house (inside it at night or in bad weather), a cat on
       // the fence (asleep on it at night), by day a rabbit and butterflies, at night
       // a hedgehog. Rain and snow send everyone in but the dog.
@@ -1290,8 +1485,6 @@ export default class OfficeRooms extends View {
                 .loop("top", { from: 2 * S, to: (14 - k * 4) * S, period: 2300 + k * 700 }))));
         }
       }
-      back.push(this.img(lit ? "street-lamp-on" : "street-lamp", g1 - 12, 47 - SIZE["street-lamp"][1]));
-      if (lit) glows.push(this.img("glow-pool", g1 - 24, 44));
       // Birds in the trees: still, a look down now and then, asleep at night; now
       // and then one flies to another tree (see stir).
       const birdCount = Math.min(3, Math.floor(gardenW / 50), spots.length);
@@ -1313,15 +1506,7 @@ export default class OfficeRooms extends View {
         const name = b.moving && !night ? "bird-fly" : night ? "bird-sleep" : "bird-sit";
         back.push(mover(`bird-${k}`, name, g0 + at.x, at.y + (b.moving ? 0 : 7 - SIZE[name][1]), b.moving ? b.dur : 1, "A bird"));
       });
-      // Rain or snow falling over all of it; fog in front.
-      if (FALLING.has(weather)) {
-        back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(this.oy + ROOM_FLOOR * S).overflow_hidden()
-          .child(tiles(weather === "snow" ? "snow" : "rain", 0, -Math.ceil(this.oy / S), gardenW, ROOM_FLOOR + Math.ceil(this.oy / S))));
-      }
-      if (weather === "fog") back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(H).bg(dark >= 0.75 ? "#3a404c80" : "#eef0f2a0"));
-      // Outside, night is darker than in the lit offices.
-      if (dark > 0) back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(H)
-        .bg(`#0c1030${Math.round(dark * 0.35 * 255).toString(16).padStart(2, "0")}`));
+      gardenWeather(g0, gardenW);
       // Our brick wall, where the office ends.
       back.push(tiles("brick", lay.waitX + waitW, sceneTop, WALL_W, blockU + 2).border_l_1().border_r_1().border_color(OUTLINE));
     }
@@ -1415,6 +1600,7 @@ export default class OfficeRooms extends View {
         .child(image(this.pic(name)).size_full());
     };
     const preload = new Set(["laptop-on", "laptop-off", "monitor-on", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
+      "rack", "rack-busy", "git-gray", "git-green", "git-amber", "git-blue", "git-red-blink",
       ...(binW ? ["bin-0", "bin-1", "bin-2", "bin-3"] : [])]);
     for (const a of list) {
       const who = look[a.address];

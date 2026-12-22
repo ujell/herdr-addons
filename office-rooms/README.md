@@ -5,7 +5,7 @@ the space's color, with a desk per agent.
 
 - Working agents sit at their desk, and their laptop blinks.
 - Agents that are only waiting on a shell command lean back with their hands
-  behind their head. For OpenCode that's a running shell tool, seen by the
+  behind their neck. For OpenCode that's a running shell tool, seen by the
   [spaces-agents](../spaces-agents/README.md) mod; for Claude Code, a status
   saying a shell is still running.
 - Blocked agents wave with a red "!".
@@ -36,7 +36,19 @@ the space's color, with a desk per agent.
   or in bad weather), a cat on the fence; by day a rabbit and butterflies, at
   night a hedgehog. Now and then a bird flies to another tree, the dog wanders
   off and back, or the cat walks along the fence. Rain and snow send them in. Too little
-  room for one, and there's no garden.
+  room for one, and there's no garden. With other machines and still more
+  room (once this garden has room for the doghouse), smaller gardens with
+  trees, flowers and a lamp go between their offices too, each behind a brick
+  wall.
+- Terminals that aren't agents (a shell, a dev server, an editor) are server
+  racks at the end of their space's room: only the power lights on while the
+  shell waits for a command, blinking green and amber while something runs.
+  Hover one for what runs; click it to open its tab. A room shows three; more
+  get a "+N". A space with only such terminals stays a free room.
+- A small lamp on the floor right of each desk shows the git status of the
+  agent's folder, when it's a repository: green when clean, amber with changes
+  not committed, blue with commits to push or pull, blinking red with merge
+  conflicts (gray until known). Hover it for the branch and counts.
 - In a corner left of the rooms stands a bin. When you close an agent, the
   mess on its desk goes in it: the messier the desk, the more. It fills up and
   then overflows with bags beside it, until now and then a janitor comes in
@@ -84,6 +96,12 @@ left, the third on the right again; with more, a small "+N" shows how many
 more (hover a screen or the badge for what they're doing). They come from the
 shared `opencode.subagents` key that Spaces with their agents writes; a demo
 agent can give `subagents` as a number or a list of `{ "title", "agent" }`.
+
+The git lamp runs `git --no-optional-locks status --porcelain=v2 --branch` in
+each agent's folder every 15 seconds (on that agent's machine, through Herdr,
+for other machines), and only while the window is active after the first
+look. It needs `git` on the machine's PATH; it takes no locks, so it doesn't
+get in the way of an agent's own git commands.
 
 A sticker on each desk names who provides the
 model: OpenCode's provider, or `anthropic` for Claude Code (hover it for the
@@ -193,7 +211,10 @@ appear in, `"offline"` (a list of machine names) to show those machines
 as unreachable, `"waste"` (a number, 0 to 20) to fill the bin, and
 `"janitorEvery"` (seconds) to have the janitor come by more often. A demo
 agent can `arrive` and `leave` so many seconds after the office opens, and
-a working one with `"waiting": true` waits on a shell.
+a working one with `"waiting": true` waits on a shell. A demo agent's `git`
+(`"clean"`, `"changes"`, `"ahead"`, `"behind"` or `"conflict"`) lights its
+lamp, and `"terminals"` adds racks: `[{ "space": "d1", "name": "npm",
+"running": true }]`.
 
 ## The pictures
 
