@@ -912,8 +912,12 @@ export default class OfficeRooms extends View {
       // Gone: they walk out through the door they last had.
       const last = this.lastSeen[k];
       if (settled && last && !this.ghosts[k]) {
-        // The door as it is now: rooms after theirs may have moved.
-        this.ghosts[k] = { who: last.who, tip: last.tip, target: last.pos, door: doorOf(last.machine), dur: 1, run: false, fade: false };
+        // The door as it is now: rooms after theirs may have moved, and their own
+        // room may be gone, so everything shifts. They start where they were as
+        // seen from their door, not at the old spot, which may now be elsewhere.
+        const door = doorOf(last.machine);
+        const from = { x: last.pos.x - last.door.x + door.x, y: last.pos.y };
+        this.ghosts[k] = { who: last.who, tip: last.tip, target: from, door, dur: 1, run: false, fade: false };
         cx.timer.after(30, (cx) => this.leave(k, cx));
       }
       delete this.spot[k]; delete this.trip[k]; delete this.lastSeen[k];
@@ -1616,7 +1620,8 @@ export default class OfficeRooms extends View {
       for (const anim of next) preload.add(`${who}-${anim}`);
       const trip = this.trip[a.address];
       const tip = `${a.space_name} · ${a.title || a.app || "agent"}`;
-      this.lastSeen[a.address] = { who, tip, machine: deskOf[a.address].room.space.machine ?? null, pos: trip ? trip.target
+      const machine = deskOf[a.address].room.space.machine ?? null;
+      this.lastSeen[a.address] = { who, tip, machine, door: doorOf(machine), pos: trip ? trip.target
         : this.spot[a.address] === "couch" ? seatAt(this.seat[a.address] ?? 0) : deskAt(a.address) };
       if (trip) {
         walkers.push(person(a, `${who}-${trip.run ? "run" : "walk"}`, trip.target, trip.dur));
