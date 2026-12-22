@@ -1470,7 +1470,8 @@ export default class OfficeRooms extends View {
         x += 4;
       }
       for (const p of plants) back.push(this.img(p.kind, p.x, 47 - SIZE[p.kind][1]));
-      back.push(this.img(lit ? "street-lamp-on" : "street-lamp", g1 - 12, 47 - SIZE["street-lamp"][1]));
+      // Lit, it goes over the garden's night (see gardenWeather), or its light looks off.
+      (lit ? glows : back).push(this.img(lit ? "street-lamp-on" : "street-lamp", g1 - 12, 47 - SIZE["street-lamp"][1]));
       if (lit) glows.push(this.img("glow-pool", g1 - 24, 44));
       return { plants, rnd, doghouseX };
     };
