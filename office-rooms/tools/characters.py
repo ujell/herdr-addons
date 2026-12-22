@@ -180,25 +180,21 @@ ARMS = {
         "....cC.",
         ".....cC",
     ], -5, -8),
-    # Hands behind the head, elbows out: leaning back, waiting.
+    # Hands behind the neck, elbows out to the sides at jaw height: leaning back,
+    # waiting. Drawn behind the head (a pose with "arms_back"), so the forearms
+    # disappear behind it.
     "behind": ([
-        "...cc",
-        "..cC.",
-        ".cC..",
-        "cC...",
-        "cC...",
-        "cC...",
-        "cC...",
-        ".cC..",
-        ".cC..",
-        ".cC..",
-        "..cC.",
-        "..cC.",
-        "..cC.",
-        "...cC",
-        "...cC",
-        "....c",
-    ], -3, -15),
+        "cc.....",
+        "cCccc..",
+        "cCCCcc.",
+        ".cC....",
+        ".cC....",
+        "..cC...",
+        "..cC...",
+        "...cC..",
+        "...cC..",
+        "....cC.",
+    ], -4, -9),
     # The same, the hand a pixel lower: alternate with "up" to wave.
     "up2": ([
         "ss....",
@@ -312,14 +308,10 @@ ANIMATIONS = {
     "sleep": (400, [{"legs": "sit", "face": "blink", "bob": b} for b in (0, 0, 0, 0, 1, 1, 1, 1)]),
     # Waiting on a command they started: leaning back, hands behind the head,
     # a glance to each side now and then.
-    "wait": (300, [
-        {"arm_l": "behind", "arm_r": "behind"}, {"arm_l": "behind", "arm_r": "behind"},
-        {"arm_l": "behind", "arm_r": "behind", "bob": 1}, {"arm_l": "behind", "arm_r": "behind", "bob": 1},
-        {"arm_l": "behind", "arm_r": "behind", "head": (1, 0)}, {"arm_l": "behind", "arm_r": "behind", "head": (1, 0)},
-        {"arm_l": "behind", "arm_r": "behind", "face": "blink"}, {"arm_l": "behind", "arm_r": "behind"},
-        {"arm_l": "behind", "arm_r": "behind", "bob": 1}, {"arm_l": "behind", "arm_r": "behind", "head": (-1, 0)},
-        {"arm_l": "behind", "arm_r": "behind", "head": (-1, 0)}, {"arm_l": "behind", "arm_r": "behind"},
-    ]),
+    "wait": (300, [{"arm_l": "behind", "arm_r": "behind", "arms_back": True, **f} for f in (
+        {}, {}, {"bob": 1}, {"bob": 1}, {"head": (1, 0)}, {"head": (1, 0)},
+        {"face": "blink"}, {}, {"bob": 1}, {"head": (-1, 0)}, {"head": (-1, 0)}, {},
+    )]),
     # Waving with the viewer's-right hand.
     "wave": (180, [
         {"arm_r": "up"}, {"arm_r": "up2"}, {"arm_r": "up"}, {"arm_r": "up2"},
@@ -779,14 +771,23 @@ def compose(identity, outfit, pose):
     stamp(canvas, LEGS[p["legs"]], 0, LEGS_Y)
     stamp(canvas, patch(TORSO, outfit["rows"]), 0, TORSO_Y + bob)
     head = patch(patch(HEAD, FACES[p["face"]]), identity["rows"])
-    stamp(canvas, head, hx, hy + bob)
-    for side, (sx, sy) in (("arm_l", SHOULDER_L), ("arm_r", SHOULDER_R)):
-        grid, dx, dy = ARMS[p[side]]
-        if side == "arm_l":
-            stamp(canvas, grid, sx + dx, sy + dy + bob)
-        else:  # mirrored around the shoulder
-            width = max(len(r) for r in grid)
-            stamp(canvas, grid, sx - width + 1 - dx, sy + dy + bob, mirror=True)
+
+    def arms():
+        for side, (sx, sy) in (("arm_l", SHOULDER_L), ("arm_r", SHOULDER_R)):
+            grid, dx, dy = ARMS[p[side]]
+            if side == "arm_l":
+                stamp(canvas, grid, sx + dx, sy + dy + bob)
+            else:  # mirrored around the shoulder
+                width = max(len(r) for r in grid)
+                stamp(canvas, grid, sx - width + 1 - dx, sy + dy + bob, mirror=True)
+
+    # Arms in front of the head, or (hands behind the head) behind it.
+    if p.get("arms_back"):
+        arms()
+        stamp(canvas, head, hx, hy + bob)
+    else:
+        stamp(canvas, head, hx, hy + bob)
+        arms()
     return canvas
 
 
