@@ -1015,6 +1015,21 @@ def rack(frame=None):
                          "P": "#4f9a5a", "o": "#2a2e36", "g": "#9bff8a", "a": "#ffb84a"})
 
 
+def camera(led):
+    """A security camera on a bracket, high on a wall, looking down into the room;
+    led: its recording light, "off" or "on"."""
+    grid = [
+        "bb..............",
+        "bbbwwwwwwwwwww..",
+        "bb.wWWWWWWWWWwgg",
+        "bb.wWrrWWWWWWwgG",
+        "bb.wWrrWWWWWWwgg",
+        "....wwwwwwwwww..",
+    ]
+    return sprite(grid, {"b": "#5a5f68", "w": "#e8eaee", "W": "#c8ccd4", "g": "#2a2e36", "G": "#6a7aa8",
+                         "r": "#ff3a3a" if led == "on" else "#7a4a4a"})
+
+
 GIT_LAMP = {"gray": "#c8ccd4", "green": "#6ee07a", "amber": "#ffc24a", "blue": "#6aa8ff", "red": "#ff5a4a"}
 
 
@@ -1145,6 +1160,8 @@ def main():
     save_anim("rack-busy", [rack(f) for f in range(4)], 180, sizes)
     for color in GIT_LAMP:
         save_still(f"git-{color}", git_lamp(color), sizes)
+    save_still("camera", camera("off"), sizes)
+    save_anim("camera-rec", [camera("on"), camera("off")], 600, sizes)
     save_anim("git-red-blink", [git_lamp("red"), git_lamp("red", False)], 500, sizes)
     save_still("plant", plant(), sizes)
     for kind in ("tall", "cactus", "flowers", "lamp"):

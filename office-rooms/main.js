@@ -38,7 +38,7 @@ const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flo
   .map((k) => `picture-${k}`);
 const DECOS = ["clock", "shelf", "calendar", "cork", "hanging", "rocket"].map((k) => `deco-${k}`);
 const POTS = ["pot-tall", "pot-cactus", "pot-flowers", "floor-lamp", "plant"];
-const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit", "dog-r", "dog-l", "dog-walk-r", "dog-walk-l", "cat-r", "cat-l", "cat-walk-r", "cat-walk-l", "rabbit", "butterfly-a", "butterfly-b", "janitor-walk", "janitor-idle", "rack-busy", "git-red-blink"]); // animated: .webp
+const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-fly", "bird-sit", "dog-r", "dog-l", "dog-walk-r", "dog-walk-l", "cat-r", "cat-l", "cat-walk-r", "cat-walk-l", "rabbit", "butterfly-a", "butterfly-b", "janitor-walk", "janitor-idle", "rack-busy", "git-red-blink", "camera-rec"]); // animated: .webp
 const FLOWERS = ["bush", "bush-pink", "bush-yellow", "pot-flowers", "tulips-red", "tulips-yellow", "tulips-purple", "tulips-pink", "sunflower", "daisies"];
 const WAIT_EXTRA = 60;       // room the waiting room gets beyond what it needs, before a garden
 const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
@@ -50,6 +50,7 @@ const TOKENS = "opencode.tokens";      // OpenCode sessions' tokens, from the sp
 // says a shell is still running (Claude Code: "1 shell still running").
 const SHELLS = "opencode.shells";
 const SHELL_MSG = /\bshells?\b.*\bstill running\b/i;
+const REMOTE_CLIENTS = "remote.clients"; // { count, unknown, tip }: other computers connected, from the remote-clients mod
 // How messy a desk gets, level 1 to 6, by the session's tokens or, without
 // them, by its minutes.
 const CLUTTER_TOKENS = [100e3, 400e3, 1e6, 2.5e6, 6e6, 15e6];
@@ -225,6 +226,7 @@ function demo() {
     program: { name: t.running ? (t.name ?? "npm") : "zsh", shell: !t.running },
   }));
   return { spaces: sp.map((s) => ({ machine: null, ...s })), agents: ag, terminals: terms, only: d.only === true,
+    connected: Number.isFinite(d.connected) ? d.connected : undefined,
     offline: Array.isArray(d.offline) ? d.offline : [] };
 }
 
@@ -1536,6 +1538,16 @@ export default class OfficeRooms extends View {
       }
     }
     over.push(plate(waitPlateX, 40, "waiting room", "#8fb39a"));
+    // A security camera high in the corner: its red light blinks while another
+    // computer's Herdr is connected to this one (from the remote-clients mod).
+    const clients = shared(REMOTE_CLIENTS);
+    const watched = Number.isFinite(demo().connected) ? demo().connected : clients?.count ?? 0;
+    const cam = watched > 0 ? "camera-rec" : "camera";
+    back.push(this.box(lay.waitX + 2, -TOP_BAND + 2, SIZE[cam][0], SIZE[cam][1]).id("camera")
+      .tooltip(watched > 0 ? (clients?.tip || `${watched} computer${watched === 1 ? "" : "s"} connected`)
+        : clients?.unknown ? `Can't tell who's connected: ${clients.tip}`
+        : clients ? "No other computer connected" : "Who's connected shows with the remote-clients mod in the layout")
+      .child(image(this.pic(cam)).size_full()));
     for (const st of lay.stations) {
       if (st.kind === "sofa") {
         couchBack.push(this.img("couch", st.x, COUCH_TOP));

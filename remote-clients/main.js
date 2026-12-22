@@ -1,12 +1,13 @@
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { checking, exec, props, theme, window } from "herdr";
+import { checking, exec, props, setShared, theme, window } from "herdr";
 import { command, describe, readScan } from "./scan.js";
 
 const TICK_MS = 5000;
 // Starting PowerShell costs more than ps does.
 const EVERY_MS = { windows: 30000 }, EVERY_DEFAULT_MS = 10000;
 const NARROW = 110;
+const SHARED = "remote.clients"; // { count, unknown, tip }, for other mods
 
 // Shows how many other computers' Herdr is connected to this one; empty when none is.
 export default class RemoteClients extends View {
@@ -39,10 +40,23 @@ export default class RemoteClients extends View {
       // Every redraw redraws the window: only when who is connected changed. Start times are left
       // out, since ps rounds them to a second.
       const key = (f, e) => JSON.stringify([f.clients.map((c) => [c.pid, c.address]), f.maybe, e]);
-      if (key(found, error) === key(this.found, this.error)) return;
+      if (this.shared && key(found, error) === key(this.found, this.error)) return;
       this.found = found;
       this.error = error;
+      this.share();
       cx.notify();
+    });
+  }
+
+  // For other mods (the office's camera): how many are connected, and the tooltip's text. The
+  // first scan always writes it, so a count left from before a restart doesn't linger.
+  share() {
+    this.shared = true;
+    const n = this.found.clients.length;
+    setShared(SHARED, {
+      count: n,
+      unknown: Boolean(this.error),
+      tip: this.error ?? (n ? describe(this.found, props()?.names, Date.now()) : ""),
     });
   }
 

@@ -63,6 +63,11 @@ the space's color, with a desk per agent.
   gone home, and with nobody at work the lights are off over an empty desk.
   When the machine can't be reached, its whole office is dark and its board
   says OFFLINE.
+- A security camera hangs high in the waiting room's corner. Its red light
+  blinks while another computer's Herdr is connected to this one, as the
+  [remote-clients](../remote-clients/README.md) mod sees it (it has to be in
+  the layout too; it shares the shared `remote.clients` key). Hover the camera
+  for who.
 - With a location set, the office follows the sun and the weather: at dusk the
   windows show a sunset, at night stars, and the lamps come on; clouds, rain,
   snow, fog or a storm show in the windows and the garden, and on a clear day
@@ -214,7 +219,8 @@ agent can `arrive` and `leave` so many seconds after the office opens, and
 a working one with `"waiting": true` waits on a shell. A demo agent's `git`
 (`"clean"`, `"changes"`, `"ahead"`, `"behind"` or `"conflict"`) lights its
 lamp, and `"terminals"` adds racks: `[{ "space": "d1", "name": "npm",
-"running": true }]`.
+"running": true }]`. `"connected"` (a number) sets how many computers the
+camera sees.
 
 ## The pictures
 

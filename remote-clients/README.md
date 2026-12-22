@@ -22,6 +22,11 @@ needs nothing on the connecting computer.
   have an SSH connection open, Windows doesn't tell which one belongs to which
   Herdr, so the tooltip lists the open connections instead.
 
+What it finds is also in the shared `remote.clients` key, for other mods (the
+[office-rooms](../office-rooms/README.md) camera reads it): `{ count, unknown,
+tip }`, where `tip` is the tooltip's text (or the error, when `unknown`). The
+first look after the mod starts always writes it.
+
 Machines added with `hc machine add --via` (a command other than SSH) aren't
 seen. Behind a VPN or a jump host, the address is the one this computer sees.
 If the processes can't be listed, it says **connections unknown**.
