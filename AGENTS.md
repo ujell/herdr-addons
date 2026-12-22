@@ -9,6 +9,12 @@
 - Keep each mod in its own directory with a `README.md` covering installation,
   setup, and verification. Keep the root `README.md` to a short overview and
   links to the individual mods. Follow any `AGENTS.md` in the mod's directory.
+- Include every new mod in the settings panel, [`mod-settings`](mod-settings/README.md):
+  its entry on the welcome page (`MODS`), where its block goes in a layout
+  (`BLOCKS` and `addMod`), what it still needs from the user (`statusOf`), a tab
+  for its settings, and its shortcuts. Do the same when an existing mod gains,
+  renames, or loses a setting. Update the panel's tests and README with it. If a
+  setting doesn't belong in the panel, say so in the mod's README.
 - This repository is public. Keep anything private out of code, comments,
   docs, tests, and commit messages: hostnames, IP addresses, organization,
   team, or repo names from the maintainer's work, usernames, personal paths,
