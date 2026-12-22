@@ -5,12 +5,16 @@
 // Under it, its agents with their status, their sub-agents, and the OpenCode
 // subagents OpenCode reports for them. Click a space to switch, an agent to focus
 // it, an OpenCode subagent to open it; right-click a space for its menu, drag to
-// reorder, the chevron folds its agents.
+// reorder, the chevron folds its agents, the clock lists its past conversations.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, run, openOverlay, exec, hc, home, checking, theme, shared, setShared, watchFolder, window, layout } from "herdr";
 import { childViewers, machineOf, matchJobs, modelLabel, readJobs, terminalModel, terminalSession } from "./opencode.js";
+import { openTerminal, readHistory } from "./history.js";
+
+// Past conversations shown under a space before "Show more".
+const RECENT = 8;
 
 const NO_JOBS = { jobs: [], records: {}, sessions: [], active: null };
 const isOpencode = (a) => a.app === "opencode" || a.program?.key === "opencode";
@@ -185,6 +189,7 @@ export default class Spaces extends View {
     // Spaces whose agents are folded away.
     try { this.agentsFolded = new Set(JSON.parse(localStorage.getItem("spaces.agentsFolded") ?? "[]")); } catch { this.agentsFolded = new Set(); }
     this.crew = new Map(); // space -> its top-level agents, rebuilt each render
+    this.past = new Map(); // space -> its shown past conversations: { items (null: loading), failed, all }
     this.ocJobs = new Map(); // parent terminal address -> its OpenCode subagent jobs
     // Per machine (null: this one): its OpenCode's jobs, the command that reached it, failures.
     this.oc = new Map();
@@ -358,9 +363,14 @@ export default class Spaces extends View {
   // be relative to that machine's home, so reuse what the parent was started with.
   opencodeCommand(address) {
     const machine = machineOf(address);
-    if (!machine) return this.ocBinary.get(null) || "opencode";
+    if (!machine) return this.opencodeFor(null);
     const first = this.ocFor(address).records[address]?.foreground?.argv?.[0];
     return /(?:^|[/\\])opencode(?:\.exe|\.cmd)?$/i.test(first ?? "") ? first : "opencode";
+  }
+
+  // The same without a terminal to go by.
+  opencodeFor(machine) {
+    return (!machine && this.ocBinary.get(null)) || "opencode";
   }
 
   modelBadge(t, model) {
@@ -718,7 +728,8 @@ export default class Spaces extends View {
   // scrolling to the active space counts it once.
   withAgents(r, t) {
     const crew = this.crew.get(r.w.id) ?? [];
-    if (!crew.length) return this.row(r, t);
+    const past = this.pastRows(r, t);
+    if (!crew.length) return past.length ? v_flex().id(`space-group-${r.w.id}`).flex_none().child(this.row(r, t)).children(past) : this.row(r, t);
     // Most urgent first: needs you, done, working, then idle at the bottom; ties keep
     // tab order. An agent counts as busy as its busiest helper, but a helper's done
     // is only its own news, so it doesn't lift its parent.
@@ -739,7 +750,82 @@ export default class Spaces extends View {
         this.agentRow(a, t, pad),
         ...subs.map((s) => this.subRow(s, t, pad)),
         ...oc.map((j) => this.opencodeRow(j, a, t, pad)),
-      ])));
+      ])))
+      .children(past);
+  }
+
+  // Shows or hides a space's past conversations, read anew each time they're shown.
+  togglePast(w, cx) {
+    if (this.past.delete(w.id)) return cx.notify();
+    const state = { items: null, failed: [], all: false };
+    this.past.set(w.id, state);
+    cx.notify();
+    const machine = w.machine ?? null;
+    const tabs = new Set((w.tabs ?? []).map((tab) => tab.id));
+    const folders = [w.folder || (machine ? "" : home()), ...panes().filter((p) => tabs.has(p.tab)).map((p) => p.cwd)];
+    cx.spawn(async (cx) => {
+      try {
+        Object.assign(state, await readHistory((command, args, options) => exec(command, args, { ...options, on: machine }),
+          folders, { machine, home: home(), binary: this.ocBinary.get(machine) }));
+      } catch { Object.assign(state, { items: [], failed: ["past conversations"] }); }
+      cx.notify();
+    });
+  }
+
+  pastRows({ w, tree }, t) {
+    const state = this.past.get(w.id);
+    if (!state) return [];
+    const pad = tree ? 52 : 35;
+    const note = (text) => h_flex().pl(pad).pr(8).h(24).flex_none().items_center().text_size(11).text_color(t.dim).child(div().min_w(0).truncate().child(text));
+    if (!state.items) return [note("Loading past conversations…")];
+    const list = agents(), oc = this.oc.get(w.machine ?? null) ?? NO_JOBS;
+    const shown = state.all ? state.items : state.items.slice(0, RECENT);
+    const more = state.items.length - shown.length;
+    return [
+      note(state.items.length ? "Past conversations" : "No past conversations in this folder"),
+      ...(state.failed.length ? [note(`Couldn't read ${state.failed.join(" or ")}`)] : []),
+      ...shown.map((item) => this.pastRow(item, w, openTerminal(item, w, list, oc, clean), t, pad)),
+      ...(more > 0 ? [h_flex().id(`past-more-${w.id}`).pl(pad).pr(8).h(24).flex_none().items_center().rounded(8).text_size(11.5).text_color(t.dim)
+        .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_click((_e, cx) => { state.all = true; cx.notify(); })
+        .child(`Show ${more} more`)] : []),
+    ];
+  }
+
+  // A past conversation: a click continues it in a new tab, or shows the tab it's already open in.
+  pastRow(item, w, open, t, pad) {
+    return h_flex().id(`past-${w.id}-${item.app}-${item.id}`).pl(pad).pr(8).h(24).flex_none().gap(8).items_center().rounded(8).text_size(12)
+      .cursor_pointer().hover((s) => s.bg(t.hover))
+      .tooltip(`${item.title}\n${open ? "Open now: show its tab" : `Continue in a new ${item.app === "claude" ? "Claude Code" : "OpenCode"} tab`}`)
+      .on_click((_e, cx) => {
+        if (open) return run("pane.focus", { terminal: open });
+        // Claude finds a conversation only from the folder it was started in.
+        run("tab.new", { space: w.id, folder: item.folder,
+          argv: item.app === "claude" ? ["claude", "--resume", item.id] : [this.opencodeFor(w.machine ?? null), "--session", item.id] });
+        this.past.delete(w.id);
+        cx.notify();
+      })
+      .child(svg(`icons/${item.app}.svg`).size(13).flex_none().text_color(t.dim))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(item.title))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(open ? "open" : duration(this.now - item.updated)));
+  }
+
+  // The clock on a space's row.
+  pastButton(w, t) {
+    const open = this.past.has(w.id);
+    return div().id(`space-past-${w.id}`).flex_none().size(18).flex().items_center().justify_center().rounded(4)
+      .text_color(open ? t.foreground : t.dim)
+      .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(open ? "Hide past conversations" : "Past conversations")
+      // As on the fold's chevron: neither a drag nor a select.
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_mouse_up("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.pressed = null;
+        this.over = null;
+        this.togglePast(w, cx);
+      })
+      .child(svg("mods/workspace-chrome/clock.svg").size(12).flex_none());
   }
 
   agentRow(a, t, pad) {
@@ -871,6 +957,8 @@ export default class Spaces extends View {
           .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          // Only where it's likely wanted, so it isn't on every row.
+          .when(on || !crew || this.past.has(w.id), (el) => el.child(this.pastButton(w, t)))
           .when(Boolean(crew), (el) => el.child(this.agentsFold(w, t, crew))),
       );
   }

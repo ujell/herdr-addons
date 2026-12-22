@@ -124,7 +124,8 @@ export function matchJobs(jobs, sessions, records, agents, active = null, machin
 const LISTED = new Map(); // machine ("" here) -> { at, data }: OpenCode's recent sessions
 const LIST_EVERY = 30000;
 
-export async function readJobs(exec, addresses = [], home = "", { machine = null, binary: known = null, cache = null } = {}) {
+// The commands OpenCode may be under on a machine (null: this one), the known one first.
+export function opencodeCandidates(machine, home, known = null) {
   let candidates;
   if (machine) {
     // Another machine's OS is unknown; its commands start in its home folder.
@@ -137,7 +138,11 @@ export async function readJobs(exec, addresses = [], home = "", { machine = null
       candidates.push(windows ? `${root}\\.opencode\\bin\\opencode.exe` : `${root}/.opencode/bin/opencode`);
     }
   }
-  if (known) candidates = [known, ...candidates.filter(c => c !== known)];
+  return known ? [known, ...candidates.filter(c => c !== known)] : candidates;
+}
+
+export async function readJobs(exec, addresses = [], home = "", { machine = null, binary: known = null, cache = null } = {}) {
+  const candidates = opencodeCandidates(machine, home, known);
   let binary;
   const request = (command, path) => exec(command, ["api", "get", path], { timeout: 5000 });
   const parse = (r) => {

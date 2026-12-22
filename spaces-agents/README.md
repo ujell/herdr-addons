@@ -50,6 +50,30 @@ shared under `opencode.shells` (terminal address → `true`), so the office can
 show them waiting on it rather than thinking. That asks OpenCode for a running
 session's three newest messages on each look.
 
+## Past conversations
+
+After a restart of the computer, Herdr brings its tabs back as plain shells. The
+clock on a space's row lists the Claude Code and OpenCode conversations held in
+that space's folders, newest first; click one to continue it in a new tab. One
+that's already open says so, and a click shows its tab. The clock is on the
+shown space and on spaces without agents.
+
+The list is read from the programs themselves each time it's opened, on the
+space's own machine, and the mod stores none of it: OpenCode is asked
+(`opencode api session.list`), and for Claude Code the mod reads the end of
+`.claude/history.jsonl` in the home folder and of the listed conversations'
+transcripts, for their titles. It shows up to 30 from Claude Code, and up to 30
+per folder from OpenCode. Limits:
+
+- Only conversations started in exactly one of the space's folders are listed (the
+  space's own, and where its terminals are now), not those from folders inside them.
+- Claude Code deletes old transcripts; those conversations can't be continued and
+  aren't listed. A `CLAUDE_CONFIG_DIR` other than `~/.claude` isn't read.
+- An open Claude Code conversation is recognized by its terminal's title, so one
+  whose title differs may be offered again.
+
+## Folding
+
 A chevron after a space's name folds its agents away. Folded, it shows how many
 there are, in the color of the most urgent one. Folds are remembered. In the
 narrow rail, spaces show only their overall status, as before.
@@ -94,4 +118,6 @@ use a custom layout to keep the change.
 
 Run `node --test` from this folder, and `herdr-app check spaces-agents` from the
 root of the checkout for initial rendering. To see the agents, open the layout with an agent running in a space:
-it appears under that space, and its status changes as it works.
+it appears under that space, and its status changes as it works. For past
+conversations, end that agent, click the clock on the space's row, and click the
+conversation: it continues in a new tab.
