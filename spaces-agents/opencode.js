@@ -212,10 +212,31 @@ export async function readJobs(exec, addresses = [], home = "", { machine = null
     }
     for (const s of listed?.data ?? []) if (s?.id && !sessions.has(s.id)) sessions.set(s.id, s);
   }
+  // Terminals whose session is running a shell command right now (not thinking):
+  // the newest assistant message has a running "shell" tool. Asked only of
+  // sessions OpenCode says are running, newest messages first.
+  const shells = {};
+  if (active) {
+    await Promise.all(Object.keys(records).map(async address => {
+      const id = terminalSession(address, records, [...sessions.values()])?.id;
+      if (!id || !active[id]) return;
+      try {
+        const r = await get(`/api/session/${encodeURIComponent(id)}/message?limit=3`);
+        if (runningShell(r?.data ?? r)) shells[address] = true;
+      } catch { /* Without it, the terminal just counts as working. */ }
+    }));
+  }
   // Only the sessions reached this time stay remembered.
   if (cache) {
     cache.clear();
     for (const s of sessions.values()) cache.set(s.id, { session: s, active: Boolean(active?.[s.id]) });
   }
-  return { jobs, records, sessions: [...sessions.values()], binary, active };
+  return { jobs, records, sessions: [...sessions.values()], binary, active, shells };
+}
+
+// Newest first, as OpenCode lists them: is the latest assistant message running a shell?
+export function runningShell(messages) {
+  const last = (Array.isArray(messages) ? messages : []).find(m => m?.type === "assistant");
+  const parts = Array.isArray(last?.content) ? last.content : [];
+  return parts.some(p => p?.type === "tool" && p.name === "shell" && p.state?.status === "running");
 }

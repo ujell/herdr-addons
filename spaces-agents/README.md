@@ -45,7 +45,10 @@ desk. Each OpenCode terminal's model is shared the same way under
 dress its agent for the model, when its session started under `opencode.started`
 (terminal address → milliseconds) and how many tokens it used under
 `opencode.tokens` (rounded to thousands), so the office can clutter busy
-sessions' desks.
+sessions' desks. OpenCode terminals running a shell command right now are
+shared under `opencode.shells` (terminal address → `true`), so the office can
+show them waiting on it rather than thinking. That asks OpenCode for a running
+session's three newest messages on each look.
 
 A chevron after a space's name folds its agents away. Folded, it shows how many
 there are, in the color of the most urgent one. Folds are remembered. In the

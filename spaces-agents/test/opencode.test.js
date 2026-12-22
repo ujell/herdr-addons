@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { childViewers, matchJobs, modelLabel, readJobs, terminalModel } from "../opencode.js";
+import { childViewers, matchJobs, modelLabel, readJobs, runningShell, terminalModel } from "../opencode.js";
 
 const root = { id: "root", location: { directory: "/project" } };
 const child = { id: "child", parentID: "root", location: root.location };
@@ -193,4 +193,31 @@ test("asks for the session list only when a terminal has no session records", as
   const data = await readJobs(exec, ["t1"], "/home/user");
   assert.ok(paths.includes("/api/session"));
   assert.equal(terminalModel("t1", data.records, data.sessions)?.id, "m");
+});
+
+test("a running shell in the newest assistant message counts, others don't", () => {
+  const tool = (name, status) => ({ type: "tool", name, state: { status } });
+  const said = (...content) => ({ type: "assistant", content });
+  assert.equal(runningShell([said(tool("shell", "running")), { type: "user" }]), true);
+  assert.equal(runningShell([said(tool("shell", "completed"))]), false);
+  assert.equal(runningShell([said(tool("read", "running"))]), false);
+  // Only the newest assistant message: an older running part is stale.
+  assert.equal(runningShell([said({ type: "text" }), said(tool("shell", "running"))]), false);
+  assert.equal(runningShell(null), false);
+});
+
+test("asks for the newest messages only of running sessions", async () => {
+  const paths = [];
+  const exec = async (cmd, args) => {
+    if (cmd === "hc") return { code: 0, stdout: JSON.stringify({ records: { root: {} } }) };
+    paths.push(args[2]);
+    const out = args[2] === "/api/experimental/job" ? { data: [] }
+      : args[2] === "/api/session/active" ? { data: { root: { type: "running" } } }
+      : args[2].startsWith("/api/session/root/message") ? { data: [{ type: "assistant", content: [{ type: "tool", name: "shell", state: { status: "running" } }] }] }
+      : { data: root };
+    return { code: 0, stdout: JSON.stringify(out) };
+  };
+  const data = await readJobs(exec, ["t1"], "/home/user");
+  assert.deepEqual(data.shells, { t1: true });
+  assert.ok(paths.includes("/api/session/root/message?limit=3"));
 });

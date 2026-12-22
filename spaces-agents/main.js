@@ -94,6 +94,9 @@ const MODELS = "opencode.models";
 const STARTED = "opencode.started";
 // How many tokens each OpenCode terminal's session has used, for the same desks.
 const TOKENS = "opencode.tokens";
+// OpenCode terminals running a shell command right now ({ address: true }), so the
+// office can show them waiting on it rather than thinking.
+const SHELLS = "opencode.shells";
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 // The most urgent of some statuses, idle not counting.
 const urgent = (statuses) => statuses.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
@@ -337,6 +340,13 @@ export default class Spaces extends View {
     if (modelText !== this.publishedModels) {
       this.publishedModels = modelText;
       setShared(MODELS, models);
+    }
+    const shells = {};
+    for (const d of this.oc.values()) Object.assign(shells, d.shells ?? {});
+    const shellText = JSON.stringify(shells);
+    if (shellText !== this.publishedShells) {
+      this.publishedShells = shellText;
+      setShared(SHELLS, shells);
     }
   }
 
