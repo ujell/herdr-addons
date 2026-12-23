@@ -112,7 +112,9 @@ It follows your sun, your weather and the calendar:
   windows show a sunset, at night stars, and the lamps come on; clouds, rain,
   snow, fog or a storm show in the windows and the garden, and on a clear day
   the sun.
-
+- After dark, the lights in the waiting room are off while nobody is in it,
+  and come on when someone walks in. Decorations with lights or candles of
+  their own, like the Christmas tree, stay on.
 - The garden follows the seasons, and the office is decorated on festive days
   (see [Seasons and festive days](#seasons-and-festive-days)).
 

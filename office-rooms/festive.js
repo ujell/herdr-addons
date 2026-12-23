@@ -121,6 +121,11 @@ export function light(name, { dark, wet }) {
   return { pic: lit ? name : `${name}-off`, glow: lit };
 }
 
+// Indoor decorations with lights or candles of their own: they stay on when the waiting
+// room's lights are off.
+const SHINES = /^f-(bulbs|bulbs-tr|tree|tree-gifts|lantern-night|table-wreath-[1-4]|table-hanukkah-\d|table-cake|ofrenda)$/;
+export const shines = (name) => SHINES.test(name);
+
 // The hat someone wears, of the day's: `fits` is their entry in HATS_FIT (1: whole hats, 2:
 // small ones, 3: both), `n` any number of theirs, so they keep it.
 const SMALL = ["party", "crown", "marigold"];

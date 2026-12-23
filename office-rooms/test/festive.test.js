@@ -5,7 +5,7 @@ import { strict as assert } from "node:assert";
 import { existsSync } from "node:fs";
 import { FESTIVE_LIVE, HATS_FIT, OUTFITS, PEOPLE_PER_OUTFIT, SCALES, SIZE, STRIPS } from "../assets.js";
 import { OCCASIONS, day, decorations, lookAt } from "../calendar.js";
-import { dress, fit, hatOf, inSeason, light, row } from "../festive.js";
+import { dress, fit, hatOf, inSeason, light, row, shines } from "../festive.js";
 
 const today = day(2026, 12, 23);
 const at = (y, m, d, opts) => decorations(day(y, m, d), opts);
@@ -68,6 +68,11 @@ test("lamps go out in the wet, fires don't", () => {
   assert.deepEqual(light("f-pumpkin", { dark: 0, wet: false }), { pic: "f-pumpkin-off", glow: false });
   assert.deepEqual(light("f-fire", { dark: 1, wet: true }), { pic: "f-fire", glow: true });
   assert.deepEqual(light("f-pumpkin-whole", { dark: 1, wet: false }), { pic: "f-pumpkin-whole", glow: false });
+});
+
+test("only what has lights of its own shines in a dark waiting room", () => {
+  for (const n of ["f-tree", "f-tree-gifts", "f-bulbs", "f-table-wreath-4", "f-table-hanukkah-8", "f-table-cake"]) assert.ok(SIZE[n] && shines(n), n);
+  for (const n of ["f-table-wreath-0", "f-bunting-sweet", "f-advent-calendar", "f-egg-tree"]) assert.ok(SIZE[n] && !shines(n), n);
 });
 
 test("without seasons and festive days the office is as it always was", () => {

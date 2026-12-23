@@ -13,7 +13,7 @@ import { agents, spaces, terminals, panes, exec, hc, window, machines as hostMac
 import { SIZE, STRIPS, STRIP_GAP, PEOPLE_PER_OUTFIT, FESTIVE_LIVE, HATS_FIT } from "./assets.js";
 import { day, decorations, lookAt } from "./calendar.js";
 import { withTasks } from "./claude.js";
-import { dress, fit, hatOf, inSeason, light, row } from "./festive.js";
+import { dress, fit, hatOf, inSeason, light, row, shines } from "./festive.js";
 import { Troubles } from "./trouble.js";
 
 // The scene, in art pixels (u). It is drawn at S px per u, 2 or 3.
@@ -1796,14 +1796,26 @@ export default class OfficeRooms extends View {
 
     // The waiting room.
     wall(lay.waitX, waitW, "#e4efdc", "#d2e2c6", "#8a9a7a");
+    // After dark its lights are off while nobody's in it or walking in: a walk counts
+    // by where it's headed, so the last one out turns them off on the way.
+    const inWaiting = (pos) => pos.x + PERSON[0] / 2 >= lay.waitX && pos.x < lay.waitX + waitW;
+    const waitingUsed = list.some((a) => {
+      if (deskOf[a.address]?.room.remote) return false;
+      const trip = this.trip[a.address];
+      return trip ? inWaiting(trip.target) : this.spot[a.address] === "couch";
+    }) || Object.values(this.ghosts).some((g) => inWaiting(g.target));
+    const waitOff = lit && !waitingUsed;
+    if (waitOff) veils.push(div().absolute().left(lay.waitX * S).top(0).w(waitW * S).h(this.oy + ROOM_FLOOR * S).bg("#0c1028a8"));
     // A ceiling lamp every 80 or so along it.
-    for (let x = lay.waitX + Math.min(waitW / 2, 60); x < lay.waitX + waitW - 24; x += 80) lamps.push({ x });
+    for (let x = lay.waitX + Math.min(waitW / 2, 60); x < lay.waitX + waitW - 24; x += 80) lamps.push({ x, off: waitOff });
     // Its plate at the far end, by the plant, clear of the stations and the Zs.
     const waitPlateU = Math.ceil(("waiting room".length * textSize * 0.6 + 5 * S + 4) / S);
     const waitPlateX = Math.max(lay.waitX + 4, lay.waitX + waitW - 6 - waitPlateU);
     const waitPicX = lay.waitX + Math.min(waitW / 2, 60) + 18;
     // The day's garland, or what else hangs here; then the usual pictures are down.
-    if (deco.garland) back.push(tiles(deco.garland, lay.waitX, -TOP_BAND + 1, waitW, SIZE[deco.garland][1]));
+    // With the lights off, what has lights of its own shines over the dark.
+    const aglow = (name) => waitOff && shines(name);
+    if (deco.garland) (aglow(deco.garland) ? glows : back).push(tiles(deco.garland, lay.waitX, -TOP_BAND + 1, waitW, SIZE[deco.garland][1]));
     if (deco.webs) back.push(this.img("f-web-l", lay.waitX, -TOP_BAND), this.img("f-web-r", lay.waitX + waitW - SIZE["f-web-r"][0], -TOP_BAND));
     const hung = Boolean(deco.garland || deco.webs || deco.pictures || deco.wall.some(([, y]) => y === null)); // a y of its own: lower down
     let hangX = waitPicX;
@@ -1811,7 +1823,7 @@ export default class OfficeRooms extends View {
       const [w] = SIZE[name];
       if (hangX + w + 2 > waitPlateX) break;
       const top = y ?? (deco.garland ? 1 : -TOP_BAND + 1);
-      back.push(this.img(name, hangX, top));
+      (aglow(name) ? glows : back).push(this.img(name, hangX, top));
       if (name === "f-advent-calendar") { // a door open for each day so far
         for (let k = 0; k < this.day.doors; k++) {
           back.push(this.box(hangX + 2 + (k % 6) * 3, top + 2 + Math.floor(k / 6) * 3 + (k >= 12 ? 1 : 0), 2, 2).bg("#5a3a26"));
@@ -1877,8 +1889,9 @@ export default class OfficeRooms extends View {
     const corner = fit(deco.corner, SIZE, cornerX, lay.waitX + waitW - 8 - SIZE[endPot][0]);
     for (const c of corner) {
       const l = light(c.name, { dark, wet: false }); // it's dry in here
-      if (l.glow) glows.push(this.img("f-glow", c.x + SIZE[l.pic][0] / 2 - 12, 47 - SIZE[l.pic][1] / 2 - 12));
-      (l.glow ? glows : back).push(this.img(l.pic, c.x, 48 - SIZE[l.pic][1]));
+      const glow = l.glow || aglow(c.name);
+      if (glow) glows.push(this.img("f-glow", c.x + SIZE[l.pic][0] / 2 - 12, 47 - SIZE[l.pic][1] / 2 - 12));
+      (glow ? glows : back).push(this.img(l.pic, c.x, 48 - SIZE[l.pic][1]));
     }
     if (!corner.length && waitW - (cornerX - 3 - lay.waitX) > 40) {
       back.push(this.img("floor-lamp", lay.waitX + waitW - 30, 48 - SIZE["floor-lamp"][1]));
@@ -1887,8 +1900,9 @@ export default class OfficeRooms extends View {
     // Ceiling lamps: a cord from the top of the block, then the shade.
     for (const l of lamps) {
       back.push(div().absolute().left(Math.round(l.x * S)).top(0).w(Math.max(1, S / 2)).h(this.oy - 3 * S).bg("#6a5a4a"));
-      back.push(this.img(lit ? "pendant-on" : "pendant", l.x - 6, -4));
-      if (lit) glows.push(this.img("glow-cone", l.x - 20, 2));
+      const on = lit && !l.off;
+      back.push(this.img(on ? "pendant-on" : "pendant", l.x - 6, -4));
+      if (on) glows.push(this.img("glow-cone", l.x - 20, 2));
     }
 
     // People.
