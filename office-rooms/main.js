@@ -1256,9 +1256,12 @@ export default class OfficeRooms extends View {
       const shown = slot.subs.slice(0, SUB_MAX);
       shown.forEach((sub, j) => {
         const x = j === 1 ? slot.cx - 17 - SUB_W + 1 : slot.cx + 20 + (j === 2 ? SUB_W : 0);
+        // Finished, but its tab is still open: its screen is off.
+        const over = sub.status === "idle";
+        const what = sub.kind && sub.kind !== "subagent" ? `Running (${sub.kind})` : over ? "Finished subagent" : "Subagent";
         out.push(this.box(x, DESK_TOP - 10, SIZE["monitor-on"][0], SIZE["monitor-on"][1]).id(`sub-${a.address}-${j}`)
-          .tooltip(`${!sub.kind || sub.kind === "subagent" ? "Subagent" : `Running (${sub.kind})`}: ${sub.title || "untitled"}${sub.agent ? ` (${sub.agent})` : ""}`)
-          .child(image(this.pic("monitor-on")).size_full()));
+          .tooltip(`${what}: ${sub.title || "untitled"}${sub.agent ? ` (${sub.agent})` : ""}`)
+          .child(image(this.pic(over ? "monitor-off" : "monitor-on")).size_full()));
       });
       const more = slot.subs.length - shown.length;
       if (more > 0) {
@@ -1887,7 +1890,7 @@ export default class OfficeRooms extends View {
         .child(this.figure(name));
       return rel ? el : hatted(el, look[a.address], a.address);
     };
-    const preload = new Set(["laptop-on", "laptop-off", "monitor-on", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
+    const preload = new Set(["laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
       "rack", "rack-busy", "git-gray", "git-green", "git-amber", "git-blue", "git-red-blink",
       ...(binW ? ["bin-0", "bin-1", "bin-2", "bin-3"] : []),
       ...(deco.janitor?.carries ? [deco.janitor.carries] : []), ...(deco.janitor?.wears ? [`f-hat-${deco.janitor.wears}`] : []),

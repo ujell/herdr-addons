@@ -25,6 +25,20 @@ test("reuses a child viewer without confusing it for the parent", () => {
   assert.deepEqual([...childViewers(result)], ["t2"]);
 });
 
+test("a finished subagent's tab stays with its parent once both are idle and without records", () => {
+  const started = (id) => ({ records: null, foreground: { argv: ["opencode", "--session", id] } });
+  const two = [...agents, { address: "t2", app: "opencode" }];
+  const idle = { t1: started("root"), t2: started("child") };
+  const [only, ...rest] = matchJobs([], [root, child], idle, two, {}).get("t1");
+  assert.deepEqual([only.viewer, only.status, rest.length], ["t2", "idle", 0]);
+  // A parent that wasn't started on its session is known by its title.
+  const titled = { ...idle, t1: { records: null, title: "OC | Main work", cwd: "/project" } };
+  assert.equal(matchJobs([], [{ ...root, title: "Main work" }, child], titled, two, {}).get("t1")[0].viewer, "t2");
+  // One that has moved on to another session isn't the parent any more.
+  const moved = { ...idle, t1: { ...started("root"), records: { other: {} } } };
+  assert.equal(matchJobs([], [root, child], moved, two, {}).size, 0);
+});
+
 test("ignores completed jobs and remote terminals", () => {
   assert.equal(matchJobs([{ ...job, status: "completed" }], [root, child], records, agents).size, 0);
   assert.equal(matchJobs([job], [root, child], records, [{ address: "host/t1", app: "opencode" }]).size, 0);

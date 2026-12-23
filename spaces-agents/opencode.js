@@ -99,7 +99,11 @@ export function matchJobs(jobs, sessions, records, agents, active = null, machin
     const candidates = terminals.filter(a => {
       const terminal = records[a.address];
       const selected = selectedSession(terminal);
-      return Object.hasOwn(terminal?.records ?? {}, root.id) && (!selected || selected === root.id);
+      const held = terminal?.records ?? {};
+      if (selected && selected !== root.id) return false;
+      // An idle terminal may have no records: then what it was started with, or its title, tells.
+      return Object.hasOwn(held, root.id) ||
+        (!Object.keys(held).length && terminalSession(a.address, records, sessions)?.id === root.id);
     });
     if (candidates.length !== 1) continue;
     const address = candidates[0].address;

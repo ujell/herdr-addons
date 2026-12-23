@@ -140,6 +140,7 @@ more (hover a screen or the badge for what they're doing). They come from the
 shared `opencode.subagents` key that Spaces with their agents writes; a demo
 agent can give `subagents` as a number or a list of `{ "title", "agent" }`.
 A tab opened on a subagent gets no desk of its own: it's already on its agent's.
+Once the subagent has finished, its screen is off, and goes when you close the tab.
 
 Claude Code's subagents, workflows and background commands get screens the same
 way, on this machine and on others. Claude can't be asked for them: the hook of
