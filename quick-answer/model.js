@@ -47,12 +47,16 @@ export function describe(address, agents, terminals) {
 }
 
 // The agents waiting for an answer that you can't already see, the longest waiting first.
-export function waiting(agents, terminals, seen) {
+// `subagents` (parent address -> its OpenCode subagents, with the terminal of a tab opened on
+// one as `viewer`): such a tab asks what its parent asks, so only the parent is listed.
+export function waiting(agents, terminals, seen, subagents = {}) {
   const blocked = new Set([
     ...agents.filter((a) => a.status === "blocked").map((a) => a.address),
     ...terminals.filter((t) => t.status === "blocked" && (t.state ?? "live") === "live").map((t) => t.address),
   ]);
-  return [...blocked].filter((a) => !seen.has(a)).map((a) => describe(a, agents, terminals)).filter(Boolean)
+  const twice = new Set(Object.entries(subagents ?? {}).filter(([parent]) => blocked.has(parent))
+    .flatMap(([, list]) => list.map((s) => s.viewer).filter(Boolean)));
+  return [...blocked].filter((a) => !seen.has(a) && !twice.has(a)).map((a) => describe(a, agents, terminals)).filter(Boolean)
     .sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity) || (a.address < b.address ? -1 : 1));
 }
 

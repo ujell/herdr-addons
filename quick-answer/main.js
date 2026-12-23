@@ -5,7 +5,7 @@
 // one agent to another by itself, so an answer can't reach an agent you weren't looking at.
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, checking, focused, layout, nextCommand, panes, props, run, spaces, terminals, theme } from "herdr";
+import { agents, checking, focused, layout, nextCommand, panes, props, run, shared, spaces, terminals, theme } from "herdr";
 import { BLOCK, LINE_PX, ago, describe, find, listHeight, nextOf, onScreen, openIn, waiting, wants, withTerminal } from "./model.js";
 
 const TICK_MS = 500;
@@ -31,7 +31,8 @@ export default class QuickAnswer extends View {
   }
 
   list() {
-    return waiting(agents(), terminals(), onScreen(spaces(), panes()));
+    // The subagents are told by the spaces-agents mod; without it, their tabs have lines too.
+    return waiting(agents(), terminals(), onScreen(spaces(), panes()), shared("opencode.subagents"));
   }
 
   // Closes the terminal once its agent works again, ended, or is on screen in the main area.

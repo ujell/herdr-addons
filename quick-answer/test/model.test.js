@@ -29,6 +29,14 @@ test("leaves out agents already on screen", () => {
   assert.deepEqual(waiting([agent("t1", "blocked"), agent("t2", "blocked")], [], new Set(["t2"])).map((a) => a.address), ["t1"]);
 });
 
+test("a tab opened on a subagent is listed only when its main agent isn't waiting", () => {
+  const subagents = { t1: [{ id: "s", viewer: "t2" }, { id: "r", viewer: null }] };
+  const list = (status, seen = []) => waiting([agent("t1", status, 5), agent("t2", "blocked", 1)], [], new Set(seen), subagents).map((a) => a.address);
+  assert.deepEqual(list("blocked"), ["t1"]);
+  assert.deepEqual(list("working"), ["t2"]);
+  assert.deepEqual(list("blocked", ["t1"]), []); // The question is on screen already.
+});
+
 test("a sub-agent without a pane counts to its ancestor's space", () => {
   const terminals = [
     { address: "t9", parent: "t8", status: "blocked", state: "live", report: { kind: "question", msg: "Which one?" }, status_ms: 5 },
