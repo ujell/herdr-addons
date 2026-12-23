@@ -388,7 +388,7 @@ export default class ModSettings extends View {
   }
 
   character(outfit, pose, scale) {
-    // The office has them at 4x and 6x.
+    // The office has them at 4x and 6x. Only its .webp poses: walk, run and wave are strips of frames.
     return image(`mods/office-rooms/assets/c-${outfit}-0-${pose}@${scale > 2 ? 6 : 4}x.webp`).w(26 * scale).h(28 * scale).flex_none();
   }
 
@@ -419,7 +419,7 @@ export default class ModSettings extends View {
       : "Everything that is on is ready to use.";
     return v_flex().w_full().gap(18)
       .when(this.installed.has("office-rooms"), (el) => el.child(h_flex().w_full().h(96).px(20).gap(14).items_end().justify_center()
-        .rounded(11).bg(t.raised).overflow_hidden().children(GREETERS.map((o) => this.character(o, "wave", 3)))))
+        .rounded(11).bg(t.raised).overflow_hidden().children(GREETERS.map((o) => this.character(o, "cheer", 3)))))
       .child(v_flex().gap(6)
         .child(div().text_size(22).font_semibold().text_color(t.foreground).child("Welcome to ujell's mod set"))
         .child(div().text_size(13.5).line_height("20px").text_color(t.muted)
