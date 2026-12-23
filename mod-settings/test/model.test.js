@@ -47,6 +47,23 @@ test("quick answer goes under the terminals, and takes its open terminal with it
   assert.match(addMod({ id: "root", type: "block", content: { mod: "win98" } }, "quick-answer"), /This layout has no/);
 });
 
+test("where was I goes under the spaces, whichever panel shows them", () => {
+  for (const content of [{ mod: "spaces" }, { mod: "spaces-agents" }, { mod: "sheet-side", props: { part: "spaces" } }]) {
+    const tree = layout();
+    at(tree, "spaces").content = content;
+    const before = JSON.stringify(tree);
+    assert.equal(addMod(tree, "where-was-i"), null);
+    assert.deepEqual(ids(at(tree, "sidebar")), ["spaces", "where-was-i", "sidebar-footer"]);
+    setProps(tree, "where-was-i", { days: 30 });
+    const kept = removeMod(tree, "where-was-i");
+    assert.equal(JSON.stringify(tree), before);
+    addMod(tree, "where-was-i", kept);
+    assert.deepEqual(propsOf(tree, "where-was-i"), { days: 30 });
+    assert.equal(statusOf("where-was-i", { installed: new Set(["where-was-i"]), tree, token: false }).state, "ready");
+  }
+  assert.match(addMod({ id: "root", type: "block", content: { mod: "win98" } }, "where-was-i"), /This layout has no/);
+});
+
 test("adding twice changes nothing", () => {
   const tree = layout();
   addMod(tree, "gitea");

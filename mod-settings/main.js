@@ -19,6 +19,7 @@ const OVERLAY = { mod: "mod-settings", kind: "dialog", width: 900 };
 const SKIES = [[null, "Auto"], ["day", "Day"], ["dusk", "Dusk"], ["night", "Night"]];
 const WEATHERS = [[null, "Auto"], ["clear", "Clear"], ["clouds", "Clouds"], ["rain", "Rain"], ["snow", "Snow"], ["fog", "Fog"], ["storm", "Storm"]];
 const HEIGHTS = [[200, "Small"], [null, "Medium"], [480, "Large"]]; // quick-answer's own is 320
+const BACK = [[3, "3 days"], [null, "A week"], [30, "A month"], ["forever", "Forever"]]; // where-was-i's own is 7
 const GREETERS = ["claude", "gpt-sol", "deepseek-v4", "gemma", "scarf", "qwen4"];
 const TABS = [{ id: "welcome", title: "Welcome" }, ...MODS, { id: "shortcuts", title: "Shortcuts" }];
 const SHORTCUTS = [
@@ -484,6 +485,13 @@ export default class ModSettings extends View {
     ];
   }
 
+  whereWasI(t, p) {
+    return [this.group(t, "List", [
+      this.row(t, "How far back", "Projects with a note stay longer.",
+        this.segmented(t, "wwi-days", BACK, p.days ?? null, (days, cx) => this.setProp("where-was-i", { days }, cx))),
+    ], "Everything is read from this computer and stays on it.")];
+  }
+
   answer(t, p) {
     return [this.group(t, "Look", [
       this.row(t, "Height of the terminal", "How much room an agent gets when you open it.",
@@ -542,7 +550,7 @@ export default class ModSettings extends View {
     if (this.page === "shortcuts") parts = this.shortcuts(t);
     else {
       const p = propsOf(this.file?.tree, this.page);
-      const pages = { "quick-answer": () => this.answer(t, p), gitea: () => this.gitea(t, p), "office-rooms": () => this.office(t, p), "mod-updates": () => this.updates(t), "remote-clients": () => this.remote(t, p), "opencode-config": () => this.opencode(t) };
+      const pages = { "where-was-i": () => this.whereWasI(t, p), "quick-answer": () => this.answer(t, p), gitea: () => this.gitea(t, p), "office-rooms": () => this.office(t, p), "mod-updates": () => this.updates(t), "remote-clients": () => this.remote(t, p), "opencode-config": () => this.opencode(t) };
       const usable = this.installed.has(this.page) && (this.page === "opencode-config" || blockOf(this.file?.tree, this.page));
       parts = [...this.head(t, this.page), ...(usable ? pages[this.page]?.() ?? [] : [])];
     }

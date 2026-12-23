@@ -7,6 +7,7 @@ shows which ones are ready and which still need something.
 |---|---|
 | **Welcome** | Every mod with its state. Click one to go to its tab. |
 | **Spaces & agents** | Whether it takes the place of the Spaces panel. |
+| **Where was I?** | Whether it shows under the spaces; how many days it goes back. |
 | **Quick answer** | Whether it shows; the height of the terminal it opens. |
 | **Office rooms** | Whether it shows; location, light, weather, and outfits for models. |
 | **Gitea issues** | Whether it shows; the Gitea hosts and the token. |
@@ -23,7 +24,7 @@ Like Herdr's own Settings, it saves each change at once:
 
 - **A mod's settings and place:** the file of the layout you're looking at
   (`layouts/<name>.json`). Turning a mod on puts its block where it fits: by the
-  tabs, above or below the terminals, or in the status bar. Turned off, its settings and
+  tabs, under the spaces, above or below the terminals, or in the status bar. Turned off, its settings and
   place are remembered. Before its first change after opening, the panel saves
   the layout as `<name>.json.bak-mod-settings`. Herdr's own layouts can't be
   changed, so there the panel offers to make your own copy.

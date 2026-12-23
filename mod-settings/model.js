@@ -3,6 +3,7 @@
 
 export const MODS = [
   { id: "spaces-agents", title: "Spaces & agents", about: "Every space with its agents and subagents beneath it, in the sidebar." },
+  { id: "where-was-i", title: "Where was I?", about: "The last agent of every project in the sidebar, to pick up where you left off." },
   { id: "quick-answer", title: "Quick answer", about: "A line at the bottom for each agent that needs you; answer it without leaving your space." },
   { id: "office-rooms", title: "Office rooms", about: "A pixel-art office with a room per space and a desk per agent." },
   { id: "gitea", title: "Gitea issues", about: "A button for the open issues of the current space's repository." },
@@ -12,6 +13,7 @@ export const MODS = [
 ];
 
 const BLOCKS = {
+  "where-was-i": { id: "where-was-i", size: { px: 360 }, min: 31 }, // folded, it is 31 high
   "quick-answer": { id: "quick-answer", size: { px: 1 } }, // it grows by a line per agent
   "office-rooms": { id: "office-rooms", size: { px: 160 }, min: 156, max: 400 },
   gitea: { id: "gitea-toggle", props: { role: "toggle" }, size: { px: 96 } },
@@ -100,6 +102,12 @@ export function addMod(tree, mod, was) {
     }
     return below ? "This layout has no column to put the lines under its terminals."
       : "This layout has no column above its terminals to put the office in.";
+  }
+  if (mod === "where-was-i") {
+    const spaces = pathTo(tree, (n) => shows("spaces-agents", "spaces")(n) || (n.content?.mod === "sheet-side" && n.content.props?.part === "spaces"));
+    if (spaces?.at(-2)?.type !== "column") return "This layout has no Spaces panel in a column to put it under.";
+    spaces.at(-2).children.splice(spaces.at(-2).children.indexOf(spaces.at(-1)) + 1, 0, block);
+    return null;
   }
   if (mod === "remote-clients") {
     const status = pathTo(tree, shows("workspace-status"));
