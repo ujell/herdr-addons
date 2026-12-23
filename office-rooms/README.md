@@ -80,6 +80,9 @@ the space's color, with a desk per agent.
   snow, fog or a storm show in the windows and the garden, and on a clear day
   the sun.
 
+- The garden follows the seasons, and the office is decorated on festive days
+  (see [Seasons and festive days](#seasons-and-festive-days)).
+
 Hover a person for their space, title and status; click them or their desk to
 open their tab. Click a room's nameplate, or a key behind the door, to show
 that space.
@@ -127,7 +130,7 @@ your OS. They stop if the mod is already installed.
 **macOS / Linux**
 
 ```sh
-test ! -e ~/.config/herdr-app/mods/office-rooms && mkdir -p ~/.config/herdr-app/mods/office-rooms && cp -R office-rooms/main.js office-rooms/mod.json office-rooms/assets.js office-rooms/assets ~/.config/herdr-app/mods/office-rooms/
+test ! -e ~/.config/herdr-app/mods/office-rooms && mkdir -p ~/.config/herdr-app/mods/office-rooms && cp -R office-rooms/main.js office-rooms/mod.json office-rooms/assets.js office-rooms/calendar.js office-rooms/festive.js office-rooms/assets ~/.config/herdr-app/mods/office-rooms/
 ```
 
 **Windows (PowerShell)**
@@ -136,7 +139,7 @@ test ! -e ~/.config/herdr-app/mods/office-rooms && mkdir -p ~/.config/herdr-app/
 $dest = "$env:USERPROFILE\.config\herdr-app\mods\office-rooms"
 if (Test-Path $dest) { throw "office-rooms is already installed" }
 New-Item -ItemType Directory -Path $dest | Out-Null
-Copy-Item office-rooms\main.js, office-rooms\mod.json, office-rooms\assets.js -Destination $dest
+Copy-Item office-rooms\main.js, office-rooms\mod.json, office-rooms\assets.js, office-rooms\calendar.js, office-rooms\festive.js -Destination $dest
 Copy-Item office-rooms\assets -Destination $dest -Recurse
 ```
 
@@ -204,6 +207,50 @@ online).
 "props": { "location": { "lat": 48.1, "lon": 11.6 } }
 ```
 
+### Seasons and festive days
+
+All of it is on until you turn it off, each by itself, in the
+[settings panel](../mod-settings/README.md) or with the props below.
+
+- **Seasons** (`seasons`): blossom, full green, falling leaves, bare trees. They
+  go by the month, and are half a year apart south of the equator (from
+  `location`). Snow lies only while it snows there.
+- **Festive days**, in the order of the year: `carnival`, `lunar-new-year`,
+  `ramadan`, `valentines-day`, `sugar-feast`, `st-patricks-day`, `nowruz`,
+  `holi`, `easter`, `cherry-blossom`, `1-may`, `hidrellez`,
+  `feast-of-sacrifice`, `pride`, `midsummer`, `mid-autumn-festival`,
+  `oktoberfest`, `german-unity`, `halloween`, `turkish-republic-day`, `diwali`,
+  `dia-de-muertos`, `st-martins-day`, `thanksgiving`, `advent`, `hanukkah`,
+  `christmas` and `new-year`.
+- **Extras**: the office's birthday (`birthday`), every year on the day it first
+  opened, kept in the shared `office-rooms.born` key; and pizza on Fridays from
+  3 pm (`friday`).
+
+When days overlap, the shortest shows; if they are equally long, they take turns
+each time the office opens. 24 to 26 December is always Christmas. Garlands and
+hats leave status, outfits and the free rooms' board readable; someone whose hair
+or headwear a hat doesn't fit goes without.
+
+Lanterns and pumpkins in the garden light up after dark, when it's dry. Fires burn
+in any weather. Fireworks go up over the garden after dark while the window is
+active: three every two minutes at New Year, one every ten minutes at Lunar New
+Year, Turkish Republic Day and Diwali. A garden needs its room, so a narrow office
+shows only what's inside.
+
+The dates are worked out in the mod for any year; nothing is asked online. Days
+that follow the moon can differ by a day from those announced where you live, the
+Islamic ones above all, and more likely in far years.
+
+`decorationsOff` lists what you don't want. `decorationsShow` shows one now: a
+name from above, a season (`winter`, `spring`, `summer`, `autumn`) or a date such
+as `"2027-02-06"`. Take it out to go back to today.
+
+```json
+"props": { "decorationsOff": ["carnival", "friday"], "decorationsShow": "halloween", "sky": "night" }
+```
+
+### Made-up agents
+
 To see the scene with agents you don't have, give a block a `demo` prop with
 made-up spaces and agents (an agent may name a `model`, such as
 `"provider/deepseek-v4"`). They are drawn like real ones, and clicking them does
@@ -234,8 +281,9 @@ camera sees.
 Everything is drawn as text grids in Python: people in `tools/characters.py`
 (layers for legs, torso and outfit, head with face and identity, and arms, so a
 new animation is drawn once for everyone), furniture in
-`tools/build-assets.py`. To rebuild `assets/` and `assets.js` after changing
-them (Python 3 with Pillow, WebP support included):
+`tools/build-assets.py`, seasons and decorations in `tools/festive.py`. To
+rebuild `assets/` and `assets.js` after changing them (Python 3 with Pillow,
+WebP support included):
 
 ```sh
 python3 office-rooms/tools/build-assets.py
@@ -253,6 +301,9 @@ forth, so a strip can only play 0 1 or 0 1 2 1. The rest stands still then, on
 purpose: a loop keeps the window drawing as long as it shows.
 
 ## Verify
+
+Run `node --test` from this folder for the dates and decorations, and from the root
+of the checkout:
 
 ```sh
 herdr-app check office-rooms

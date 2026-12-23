@@ -6,10 +6,13 @@
 // Spaces without agents are behind the waiting room's door: a key for each. Each other
 // machine has a building across the street, where its agents show only while
 // they work. An agent's clothes say which model it runs.
+// calendar.js knows the season and the festive day, festive.js what goes up for them.
 // Hover anyone to see what they're on; click them to go to their terminal.
 import { View, div, image } from "gpui-kit";
 import { agents, spaces, terminals, panes, exec, hc, window, machines as hostMachines, shared, setShared, run, props } from "herdr";
-import { SIZE, STRIPS, STRIP_GAP, PEOPLE_PER_OUTFIT } from "./assets.js";
+import { SIZE, STRIPS, STRIP_GAP, PEOPLE_PER_OUTFIT, FESTIVE_LIVE, HATS_FIT } from "./assets.js";
+import { day, decorations, lookAt } from "./calendar.js";
+import { dress, fit, hatOf, inSeason, light, row } from "./festive.js";
 
 // The scene, in art pixels (u). It is drawn at S px per u, 2 or 3.
 const WALL_H = 34;        // the wall, rows 0..33
@@ -38,13 +41,17 @@ const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flo
   .map((k) => `picture-${k}`);
 const DECOS = ["clock", "shelf", "calendar", "cork", "hanging", "rocket"].map((k) => `deco-${k}`);
 const POTS = ["pot-tall", "pot-cactus", "pot-flowers", "floor-lamp", "plant"];
-const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-sit", "dog-r", "dog-l", "cat-r", "cat-l", "rabbit", "janitor-idle", "rack-busy", "git-red-blink", "camera-rec"]); // animated: .webp
+const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-sit", "dog-r", "dog-l", "cat-r", "cat-l", "rabbit", "janitor-idle", "rack-busy", "git-red-blink", "camera-rec", ...FESTIVE_LIVE]); // animated: .webp
 const stripOf = (name) => STRIPS[name.startsWith("c-") ? name.slice(name.lastIndexOf("-") + 1) : name]; // flipped by loops: .png, see figure()
-const FLOWERS = ["bush", "bush-pink", "bush-yellow", "pot-flowers", "tulips-red", "tulips-yellow", "tulips-purple", "tulips-pink", "sunflower", "daisies"];
 const WAIT_EXTRA = 60;       // room the waiting room gets beyond what it needs, before a garden
 const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
 const STARTED = "opencode.started";   // OpenCode sessions' start, from the spaces mod
 const SEEN = "office-rooms.seen";      // when this office first saw each other agent
+const BORN = "office-rooms.born";      // the day this office first opened, for its birthday
+// Fireworks after dark: how many, one after the other, and how long until the next.
+const FIREWORKS = { few: { n: 3, every: 2 * 60 * 1000 }, one: { n: 1, every: 10 * 60 * 1000 } };
+const BURST_MS = [0, 380, 700, 1050, 1500]; // a firework: rising, open, wide, sparks, gone
+const BURST_COLORS = 5;
 const TOKENS = "opencode.tokens";      // OpenCode sessions' tokens, from the spaces mod
 // Working, but only waiting on a shell command it started, not thinking: OpenCode
 // terminals running a shell (from the spaces mod), and agents whose status message
@@ -379,6 +386,13 @@ export default class OfficeRooms extends View {
       ask(cx);
       cx.timer.every(30 * 60 * 1000, ask);
     }
+    // The seasons and the festive days (calendar.js, festive.js). When two share a day,
+    // this office's turn picks one each time it opens.
+    this.turn = Math.floor(Math.random() * 1000);
+    if (!Number.isInteger(shared(BORN))) setShared(BORN, this.dayNow());
+    this.bursts = [];      // fireworks in the sky: { x, y, color, step }
+    this.nextFire = null;  // when the next ones go up, while it's dark on such a day
+    cx.timer.every(5000, (cx) => this.fireworks(cx));
     // The bin fills up as agents close, by how messy their desk was; now and then
     // the janitor comes from the hall's door and empties it.
     this.levelOf = {};   // address -> its desk's clutter, while it lives
@@ -399,7 +413,8 @@ export default class OfficeRooms extends View {
     const every = Number(props()?.demo?.janitorEvery) * 1000 || JANITOR_EVERY;
     cx.timer.every(every, (cx) => {
       const n = shared(WASTE)?.n ?? 0;
-      if (!this.janitor && this.binAt && n > 0 && (n >= 6 || Math.random() < 0.4)) this.callJanitor(cx);
+      // With something to carry for the day, the janitor also comes for an empty bin.
+      if (!this.janitor && this.binAt && (n > 0 || this.today().janitor?.carries) && (n >= 6 || Math.random() < 0.4)) this.callJanitor(cx);
     });
     // How long each agent's session has run, for the clutter on its desk.
     this.seen = { ...(shared(SEEN) ?? {}) };
@@ -416,7 +431,54 @@ export default class OfficeRooms extends View {
     cx.timer.every(60000, (cx) => {
       const dark = darkness();
       if (Math.abs(dark - this.dark) > 0.01) { this.dark = dark; cx.notify(); }
+      const before = this.dayKey;
+      this.today();
+      if (before !== this.dayKey) cx.notify(); // midnight, or a Friday's 3 pm
       this.track(cx);
+    });
+  }
+
+  dayNow() {
+    const now = new Date();
+    return day(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  }
+
+  // What's up today (see festive.js), by the date here and the light and weather now.
+  // Props: "decorationsOff", a list of occasions and extras not wanted, and
+  // "decorationsShow", one to look at now, or a date.
+  today() {
+    const p = props() ?? {};
+    const off = Array.isArray(p.decorationsOff) ? p.decorationsOff : [];
+    const hour = new Date().getHours() >= 15 ? 15 : 0;
+    const south = Number(p.location?.lat) < 0;
+    const key = JSON.stringify([this.dayNow(), hour, south, off, p.decorationsShow ?? null, shared(BORN) ?? null]);
+    if (key !== this.dayKey) {
+      this.dayKey = key;
+      const look = lookAt(p.decorationsShow, this.dayNow());
+      this.day = decorations(look?.n ?? this.dayNow(), { off, south, hour, born: shared(BORN), turn: this.turn, only: look?.only ?? null });
+      if (look?.season) this.day.season = look.season;
+      this.nextFire = null;
+    }
+    return dress(this.day, { dark: darkness(), weather: this.weather });
+  }
+
+  // On some days, after dark, fireworks over the garden (this.sky: { kind, from, to },
+  // set by render). Not while the window is in the background.
+  fireworks(cx) {
+    const plan = FIREWORKS[this.sky?.kind];
+    if (!plan) { this.nextFire = null; return; }
+    if (window()?.active === false || Date.now() < (this.nextFire ?? 0)) return;
+    this.nextFire = Date.now() + plan.every * (0.8 + Math.random() * 0.4);
+    for (let k = 0; k < plan.n; k++) cx.timer.after(k * 1300 + 1, (cx) => {
+      const { from, to } = this.sky ?? {};
+      if (!(to > from)) return;
+      const b = { x: from + Math.random() * (to - from), y: Math.round(Math.random() * 7), color: 1 + Math.floor(Math.random() * BURST_COLORS), step: 0 };
+      this.bursts.push(b);
+      BURST_MS.forEach((ms, step) => cx.timer.after(ms + 1, (cx) => {
+        if (step < 4) b.step = step;
+        else this.bursts = this.bursts.filter((x) => x !== b);
+        cx.notify();
+      }));
     });
   }
 
@@ -903,6 +965,7 @@ export default class OfficeRooms extends View {
     const dark = (this.dark = darkness());
     const lit = dark >= 0.4;
     const weather = this.weather ?? "clear";
+    const deco = this.today(); // the season's and the festive day's decorations
     const windowPic = `window-${dark >= 0.75 ? "night" : dark >= 0.3 ? "dusk" : "day"}-${weather}`;
     const glows = [];
 
@@ -1052,6 +1115,19 @@ export default class OfficeRooms extends View {
       if (this.oy > 0) back.push(div().absolute().left(xu * S).top(0).w(DIVIDER * S).h(this.oy).bg("#d9c6a4"));
     };
 
+    // On the corridor's floor in front of our rooms: confetti and such; oil lamps in a
+    // row and a pattern before the free rooms' door.
+    const ourEnd = lay.waitX + waitW;
+    if (deco.floor) back.push(tiles(deco.floor, 0, ROOM_FLOOR, ourEnd, SIZE[deco.floor][1]));
+    if (deco.rangoli) back.push(this.img("f-rangoli", lay.lobbyX + LOBBY_W / 2 - 20, 51));
+    if (deco.diyas) {
+      for (let x = 4; x + 9 < ourEnd; x += 20) {
+        if (deco.rangoli && x + 9 > lay.lobbyX && x < lay.lobbyX + LOBBY_W) continue;
+        back.push(this.img("f-diya", x, 64 - SIZE["f-diya"][1]));
+        if (lit) glows.push(this.img("f-glow", x - 8, 47));
+      }
+    }
+
     const wall = (xu, wu, wallC, wainC, boardC) => {
       // The wall reaches the top of the block when it's taller than the scene.
       back.push(div().absolute().left(xu * S).top(0).w(wu * S).h(this.oy + (WALL_H - 8) * S).bg(wallC));
@@ -1070,8 +1146,9 @@ export default class OfficeRooms extends View {
     // Windows between the desks (one in a single-desk room), a lamp and a picture
     // above. Every room gets the next picture, so neighbors differ.
     let picN = this.picFrom, decoN = this.picFrom; // the next picture and decoration, so neighbors differ
-    const decorate = (r, avoid = null) => {
+    const decorate = (r, avoid = null, end = r.x + r.w) => {
       // avoid: [from, to] in u, where a sign hangs: no picture or decoration there.
+      // end: how far a garland may go.
       const clear = (x, w) => !avoid || x + w <= avoid[0] || x >= avoid[1];
       const n = r.agents.length;
       // A window every three desks, between two of them; a one-desk room is
@@ -1082,6 +1159,25 @@ export default class OfficeRooms extends View {
       const narrow = r.w < 70;
       lamps.push({ x: r.x + r.w / 2 + (narrow ? 5 : 0) });
       const picX = narrow ? r.x + 2 : r.x + Math.round(r.w / 4) - 9;
+      const festive = deco.garland || deco.pictures || deco.webs;
+      if (deco.webs) {
+        back.push(this.img("f-web-l", r.x, -TOP_BAND));
+        const w = SIZE["f-web-r"][0];
+        if (clear(r.x + r.w - w, w)) back.push(this.img("f-web-r", r.x + r.w - w, -TOP_BAND));
+      }
+      // A garland along the wall, up to the camera when there's one. (A machine's sign
+      // hangs in front of it.)
+      if (deco.garland) {
+        back.push(tiles(deco.garland, r.x, -TOP_BAND + 1, end - r.x, SIZE[deco.garland][1]));
+      }
+      if (deco.pictures) {
+        const name = deco.pictures[picN++ % deco.pictures.length];
+        const w = SIZE[name][0];
+        const x = narrow ? r.x + r.w - w - 1 : r.x + Math.round(r.w * 3 / 4) - Math.round(w / 2);
+        if (clear(x, w)) back.push(this.img(name, x, -TOP_BAND));
+      }
+      // Festive days need the wall: the room's own pictures are down.
+      if (festive) return;
       if (clear(picX, SIZE["picture-cat"][0])) back.push(this.img(PICTURES[picN++ % PICTURES.length], picX, -TOP_BAND + 1));
       // In the wider rooms, something else on the wall too, picked by the room.
       if (!narrow) {
@@ -1225,7 +1321,9 @@ export default class OfficeRooms extends View {
       over.push(plate(r.x + 4, r.w - 8, name, r.color, r.space.machine ? `${name} on ${r.space.machine}` : name,
         () => run("space.select", { id: r.space.id })));
       // Nothing else on the wall where the camera hangs.
-      decorate(r, watched > 0 ? [r.x + r.w - SIZE["camera-rec"][0] - 4, r.x + r.w] : null);
+      const cameraX = r.x + r.w - SIZE["camera-rec"][0] - 4;
+      if (watched > 0) decorate(r, [cameraX, r.x + r.w], cameraX);
+      else decorate(r);
       camera(r);
       // The wall to the next room, down to the corridor.
       divider(r.x + r.w);
@@ -1244,9 +1342,11 @@ export default class OfficeRooms extends View {
         desks.push(providerTag(a, d.cx));
         desks.push(...gitLampOf(a, d.slot));
         desks.push(...mess.items);
-        // Flowers on some desks, until the mug needs the room.
+        // Flowers on some desks, until the mug needs the room; or something of the day's.
         const h = hashOf(a.address);
-        if (h % 3 === 0 && mess.level < 2) desks.push(this.img(VASES[(h >>> 3) % VASES.length], d.cx + 9, DESK_TOP - 10));
+        const treat = mess.level < 2 && deco.desk?.length ? deco.desk[(h >>> 5) % deco.desk.length] : null;
+        if (treat) desks.push(this.img(treat, d.cx + 9, DESK_TOP + 1 - SIZE[treat][1]));
+        else if (h % 3 === 0 && mess.level < 2) desks.push(this.img(VASES[(h >>> 3) % VASES.length], d.cx + 9, DESK_TOP - 10));
         const here = this.spot[a.address] === "desk" && !this.trip[a.address];
         if (here) {
           desks.push(this.img(a.status === "working" ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
@@ -1272,7 +1372,11 @@ export default class OfficeRooms extends View {
       const toggle = (_e, cx) => { this.doorOpen = this.doorOpen === key ? null : key; cx.notify(); };
       back.push(this.box(doorX, 47 - SIZE.door[1], SIZE.door[0], SIZE.door[1]).id(`door-${key}`)
         .cursor_pointer().tooltip(freeList.length ? freeList.map((f) => f.name).join(", ") : "No free rooms")
-        .on_click(toggle).child(image(this.pic(open ? "door-open" : "door")).size_full()));
+        .on_click(toggle).child(image(this.pic(open ? "door-open" : "door")).size_full())
+        .when(Boolean(deco.door) && !open, (el) => {
+          const [w, h] = SIZE[deco.door];
+          return el.child(image(this.pic(deco.door)).absolute().left((SIZE.door[0] - w) / 2 * S).top(6 * S).w(w * S).h(h * S));
+        }));
       over.push(div().id(`sign-${key}`).absolute().left((hallU - WALL_W / 2) * S).w((LOBBY_W + WALL_W) * S)
         .top(this.oy - 6 * S).h(18 * S).flex().items_end().justify_center()
         .child(sign.id(`sign-in-${key}`).cursor_pointer().tooltip(signTip).on_click(toggle)));
@@ -1316,20 +1420,29 @@ export default class OfficeRooms extends View {
     if (this.janitor) {
       const j = this.janitor;
       const [jw, jh] = SIZE["janitor-idle"];
+      // On some days with a sack over the shoulder, or a drum in front.
+      const { carries, wears } = deco.janitor ?? {};
+      const load = (name, x, y) => image(this.pic(name)).absolute().left(x * S).top(y * S).w(SIZE[name][0] * S).h(SIZE[name][1] * S);
       walkers.push(div().id("janitor").absolute().left(this.ox + j.pos.x * S).top(this.oy + j.pos.y * S).w((jw + 6) * S).h(jh * S)
         .transition("left", { duration: j.dur, easing: "linear" }).transition("top", { duration: j.dur, easing: "linear" })
         .tooltip("The janitor, emptying the bin")
         .child(this.figure(j.walking ? "janitor-walk" : "janitor-idle"))
-        .when(j.bag, (el) => el.child(image(this.pic("trash-bag")).absolute().left((jw - 6) * S).top((jh - 9) * S)
-          .w(SIZE["trash-bag"][0] * S).h(SIZE["trash-bag"][1] * S))));
+        .when(Boolean(wears), (el) => el.child(load(`f-hat-${wears}`, 0, 0)))
+        .when(carries === "f-drum", (el) => el.child(load("f-drum", 7, 16)))
+        .when(carries === "f-sack", (el) => el.child(load("f-sack", jw - 8, jh - 14)))
+        .when(j.bag, (el) => el.child(load("trash-bag", jw - 6, jh - 9))));
     }
 
     // This office's hall, between its rooms and the waiting room: the free rooms'
-    // door under a sign with how many there are.
+    // door under a sign with how many there are. At New Year it shows the new year, and
+    // how many small below it.
     wall(lay.lobbyX, LOBBY_W, "#f3ead8", "#e2d4b8", "#a08a6a");
     divider(lay.lobbyX + LOBBY_W);
+    const freeRooms = free.length === 1 ? "FREE ROOM" : "FREE ROOMS";
+    const newYear = deco.id === "new-year" ? this.day.year : null;
     door("local", lay.lobbyX, free,
-      board(String(free.length).padStart(2, "0"), div().child(free.length === 1 ? "FREE ROOM" : "FREE ROOMS")),
+      newYear ? board(String(newYear), div().child(`${free.length} ${freeRooms}`))
+        : board(String(free.length).padStart(2, "0"), div().child(freeRooms)),
       free.length ? `Free rooms: ${free.map((f) => f.name).join(", ")}` : "Every space has agents");
 
     // The other machines' offices, each behind a brick wall where this one ends, in
@@ -1423,8 +1536,13 @@ export default class OfficeRooms extends View {
       // Clear: the sun by day, the moon and stars at night.
       const skyTop = Math.min(-TOP_BAND + 2, -Math.floor(this.oy / S) + 3);
       if (main && !overcast && dark < 0.75) back.push(this.img("sun", g1 - 30, skyTop + (dark >= 0.3 ? 12 : 0)));
+      // Behind the fence, one end to the other of the pot of gold's rainbow.
+      if (main && deco.rainbow && gardenW > SIZE["f-rainbow"][0] + 10) {
+        back.push(this.img("f-rainbow", g0 + (gardenW - SIZE["f-rainbow"][0]) / 2, WALL_H - 2 - SIZE["f-rainbow"][1]));
+      }
       if (!overcast && dark >= 0.75) {
-        if (main) back.push(this.img("moon", g1 - 30, skyTop));
+        // The harvest moon shines over the night's veil.
+        if (main) (deco.fullMoon ? glows : back).push(this.img(deco.fullMoon ? "f-moon" : "moon", g1 - (deco.fullMoon ? 40 : 30), skyTop));
         let st = this.picFrom * 31 + 7 + g0;
         for (let k = 0; k < Math.floor(gardenW / 25); k++) {
           st = (st * 1103515245 + 12345) >>> 0;
@@ -1441,9 +1559,9 @@ export default class OfficeRooms extends View {
               .loop("left", { from: ((k * 53) % Math.max(1, gardenW - cw)) * S, to: Math.max(0, gardenW - cw - (k * 37) % 30) * S, period: 40000 + k * 13000 })));
         }
       }
-      back.push(this.box(g0, WALL_H - 2, gardenW, ROOM_FLOOR - WALL_H + 2).bg(mix("#8fc47a", "#3d5a44", dark)));
-      back.push(tiles("grass-path", g0, ROOM_FLOOR, gardenW, blockU - ROOM_FLOOR - sceneTop + 2));
-      back.push(tiles("fence", g0, WALL_H - 11, gardenW, SIZE.fence[1]));
+      back.push(this.box(g0, WALL_H - 2, gardenW, ROOM_FLOOR - WALL_H + 2).bg(mix(deco.grass, deco.snow ? "#9aa8c8" : "#3d5a44", dark)));
+      back.push(tiles(deco.grassPic, g0, ROOM_FLOOR, gardenW, blockU - ROOM_FLOOR - sceneTop + 2));
+      back.push(tiles(inSeason("fence", deco), g0, WALL_H - 11, gardenW, SIZE.fence[1]));
       // Plants along it, a tree every so often, picked by the session's seed.
       let seed = this.picFrom * 7919 + 13 + (main ? 0 : g0 * 31);
       const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) % 1000) / 1000;
@@ -1462,18 +1580,46 @@ export default class OfficeRooms extends View {
         const stop = Math.min(g1 - 26, x + 30 + Math.floor(rnd() * 20));
         while (x + 12 < stop) {
           if (rnd() < 0.75) {
-            const kind = FLOWERS[Math.floor(rnd() * FLOWERS.length)];
+            const kind = deco.flowers[Math.floor(rnd() * deco.flowers.length)];
             plants.push({ kind, x });
             x += SIZE[kind][0] + 2 + Math.floor(rnd() * 6);
           } else x += 8;
         }
         x += 4;
       }
-      for (const p of plants) back.push(this.img(p.kind, p.x, 47 - SIZE[p.kind][1]));
+      for (const p of plants) {
+        const pic = inSeason(p.kind, deco);
+        back.push(this.img(pic, p.x, 47 - SIZE[pic][1]));
+      }
       // Lit, it goes over the garden's night (see gardenWeather), or its light looks off.
       (lit ? glows : back).push(this.img(lit ? "street-lamp-on" : "street-lamp", g1 - 12, 47 - SIZE["street-lamp"][1]));
       if (lit) glows.push(this.img("glow-pool", g1 - 24, 44));
       return { plants, rnd, doghouseX };
+    };
+    // The day's things in a garden: on the grass in front, across the sky, along the
+    // fence. What shines goes over the night (glows). The smaller gardens get no more
+    // than what comes many times.
+    const gardenFestive = (g0, gardenW, main) => {
+      const g1 = g0 + gardenW, wet = FALLING.has(weather);
+      if (deco.line) {
+        const l = light(deco.line, { dark, wet });
+        (l.glow ? glows : back).push(tiles(l.pic, g0, 7, gardenW, SIZE[l.pic][1]));
+      }
+      if (deco.fence) (lit ? glows : back).push(tiles(lit ? "f-bulbs" : "f-bulbs-off", g0, WALL_H - 13, gardenW, SIZE["f-bulbs"][1]));
+      // Clear of the street lamp at the end.
+      const things = row(main ? deco.once : [], deco.many, SIZE, g0 + 4, g1 - 14, { most: deco.most });
+      things.forEach((t, i) => {
+        const l = light(t.name, { dark, wet });
+        const [w, h] = SIZE[l.pic], ground = 62 - (i % 2) * 2;
+        // The glow around the flame, or the lantern on its stick.
+        if (l.glow) glows.push(this.img("f-glow", t.x + w / 2 - 12, h > 16 ? ground - h - 6 : ground - h / 2 - 12));
+        (l.glow ? glows : back).push(this.img(l.pic, t.x, ground - h));
+      });
+      if (deco.petals && !wet) back.push(div().absolute().left(g0 * S).top(0).w(gardenW * S).h(this.oy + ROOM_FLOOR * S).overflow_hidden()
+        .child(tiles(deco.petals, 0, sceneTop, gardenW, ROOM_FLOOR - sceneTop)));
+      if (deco.bats) for (let k = 0; k < Math.min(3, Math.floor(gardenW / 40)); k++) {
+        glows.push(this.bobbing("f-bat", g0 + gardenW * (0.2 + k * 0.27), -8 + ((k * 7) % 12), 3, 1900 + k * 400));
+      }
     };
     // Rain or snow falling over a garden; fog in front; outside, night is darker
     // than in the lit offices.
@@ -1489,9 +1635,12 @@ export default class OfficeRooms extends View {
     // Between the other machines' offices: a brick wall closing the one before.
     for (const g of gardensBetween) {
       gardenScenery(g.x, g.w, false);
+      gardenFestive(g.x, g.w, false);
       gardenWeather(g.x, g.w);
       back.push(tiles("brick", g.wall, sceneTop, WALL_W, blockU + 2).border_l_1().border_r_1().border_color(OUTLINE));
     }
+    // Where fireworks may go up; the moon keeps its corner.
+    this.sky = gardenW && deco.fireworks ? { kind: deco.fireworks, from: gardenX + 2, to: gardenX + gardenW - 66 } : null;
     this.garden = null; // nothing to stir without a garden
     if (gardenW) {
       const g0 = gardenX;
@@ -1538,7 +1687,10 @@ export default class OfficeRooms extends View {
       pets.dog.x = Math.min(Math.max(pets.dog.x, 4), Math.max(5, gardenW - 34));
       if (!catSegs.some(([a, b]) => pets.cat.x >= a && pets.cat.x <= b) && catSegs.length) pets.cat.x = catSegs[0][0];
 
-      if (doghouseX !== null) back.push(this.img(this.garden.dogInside ? "doghouse-dog" : "doghouse", doghouseX, 47 - SIZE.doghouse[1]));
+      if (doghouseX !== null) {
+        back.push(this.img(inSeason(this.garden.dogInside ? "doghouse-dog" : "doghouse", deco), doghouseX, 47 - SIZE.doghouse[1]));
+        if (deco.fence) (lit ? glows : back).push(tiles(lit ? "f-bulbs" : "f-bulbs-off", doghouseX, 48 - SIZE.doghouse[1], SIZE.doghouse[0], SIZE["f-bulbs"][1]));
+      }
       if (!this.garden.dogInside && !(wet && doghouseX === null)) {
         const d = pets.dog, side = d.dir > 0 ? "r" : "l";
         const name = night ? "dog-sleep" : d.moving ? `dog-walk-${side}` : `dog-${side}`;
@@ -1546,10 +1698,10 @@ export default class OfficeRooms extends View {
       }
       if (!wet && catSegs.length) {
         const c = pets.cat, side = c.dir > 0 ? "r" : "l";
-        const name = night ? "cat-sleep" : c.moving ? `cat-walk-${side}` : `cat-${side}`;
+        const name = (deco.blackCat ? "black-" : "") + (night ? "cat-sleep" : c.moving ? `cat-walk-${side}` : `cat-${side}`);
         back.push(mover("cat", name, g0 + c.x, WALL_H - 11 - SIZE[name][1] + 2, c.moving ? c.dur : 1, "The cat"));
       }
-      if (!wet && !night && gardenW >= 150) {
+      if (!wet && !night && gardenW >= 150 && !deco.rabbit) { // on some days another one is here
         // Not where the dog sits.
         let rx = freeX(SIZE.rabbit[0]);
         for (let k = 0; k < 6 && Math.abs(rx - (g0 + dogHome)) < 24; k++) rx = freeX(SIZE.rabbit[0]);
@@ -1588,7 +1740,9 @@ export default class OfficeRooms extends View {
         const name = b.moving && !night ? "bird-fly" : night ? "bird-sleep" : "bird-sit";
         back.push(mover(`bird-${k}`, name, g0 + at.x, at.y + (b.moving ? 0 : 7 - SIZE[name][1]), b.moving ? b.dur : 1, "A bird"));
       });
+      gardenFestive(g0, gardenW, true);
       gardenWeather(g0, gardenW);
+      if (deco.fireworks) for (const b of this.bursts) glows.push(this.img(`f-burst-${b.color}-${b.step}`, b.x, b.y - TOP_BAND));
       // Our brick wall, where the office ends.
       back.push(tiles("brick", lay.waitX + waitW, sceneTop, WALL_W, blockU + 2).border_l_1().border_r_1().border_color(OUTLINE));
     }
@@ -1601,14 +1755,31 @@ export default class OfficeRooms extends View {
     const waitPlateU = Math.ceil(("waiting room".length * textSize * 0.6 + 5 * S + 4) / S);
     const waitPlateX = Math.max(lay.waitX + 4, lay.waitX + waitW - 6 - waitPlateU);
     const waitPicX = lay.waitX + Math.min(waitW / 2, 60) + 18;
-    if (waitPicX + 24 < waitPlateX) back.push(this.img(PICTURES[picN++ % PICTURES.length], waitPicX, -TOP_BAND + 1));
+    // The day's garland, or what else hangs here; then the usual pictures are down.
+    if (deco.garland) back.push(tiles(deco.garland, lay.waitX, -TOP_BAND + 1, waitW, SIZE[deco.garland][1]));
+    if (deco.webs) back.push(this.img("f-web-l", lay.waitX, -TOP_BAND), this.img("f-web-r", lay.waitX + waitW - SIZE["f-web-r"][0], -TOP_BAND));
+    const hung = Boolean(deco.garland || deco.webs || deco.pictures || deco.wall.some(([, y]) => y === null)); // a y of its own: lower down
+    let hangX = waitPicX;
+    for (const [name, y] of deco.wall) {
+      const [w] = SIZE[name];
+      if (hangX + w + 2 > waitPlateX) break;
+      const top = y ?? (deco.garland ? 1 : -TOP_BAND + 1);
+      back.push(this.img(name, hangX, top));
+      if (name === "f-advent-calendar") { // a door open for each day so far
+        for (let k = 0; k < this.day.doors; k++) {
+          back.push(this.box(hangX + 2 + (k % 6) * 3, top + 2 + Math.floor(k / 6) * 3 + (k >= 12 ? 1 : 0), 2, 2).bg("#5a3a26"));
+        }
+      }
+      hangX += w + 5;
+    }
+    if (!hung && waitPicX + 24 < waitPlateX) back.push(this.img(PICTURES[picN++ % PICTURES.length], waitPicX, -TOP_BAND + 1));
     // A few windows along it, short of the plate, and on the wall above, now a
     // picture, now something else.
     const lampX = lay.waitX + Math.min(waitW / 2, 60);
     for (let x = lay.waitX + 30, k = 0; x + 22 < lay.waitX + waitW - 80; x += 160, k++) {
       if (k > 0) back.push(this.img(windowPic, x, 6));
       const above = x + 80;
-      if (Math.abs(above - lampX) > 40 && above + 24 < lay.waitX + waitW - 80) {
+      if (!hung && Math.abs(above - lampX) > 40 && above + 24 < lay.waitX + waitW - 80) {
         const name = k % 2 ? PICTURES[picN++ % PICTURES.length] : DECOS[decoN++ % DECOS.length];
         back.push(this.img(name, above, -TOP_BAND + 1));
       }
@@ -1653,7 +1824,16 @@ export default class OfficeRooms extends View {
     const plants = POTS.filter((p) => p !== "floor-lamp");
     const endPot = plants[(this.picFrom + 1) % plants.length];
     back.push(this.img(endPot, lay.waitX + waitW - 6 - SIZE[endPot][0], 48 - SIZE[endPot][1]));
-    if (waitW - (lay.stations.at(-1).x + STATIONS[lay.stations.at(-1).kind].w - lay.waitX) > 40) {
+    // Between the last station and the pot, what the day puts there: a tree, a table.
+    const lastStation = lay.stations.at(-1);
+    const cornerX = lastStation.x + STATIONS[lastStation.kind].w + 3;
+    const corner = fit(deco.corner, SIZE, cornerX, lay.waitX + waitW - 8 - SIZE[endPot][0]);
+    for (const c of corner) {
+      const l = light(c.name, { dark, wet: false }); // it's dry in here
+      if (l.glow) glows.push(this.img("f-glow", c.x + SIZE[l.pic][0] / 2 - 12, 47 - SIZE[l.pic][1] / 2 - 12));
+      (l.glow ? glows : back).push(this.img(l.pic, c.x, 48 - SIZE[l.pic][1]));
+    }
+    if (!corner.length && waitW - (cornerX - 3 - lay.waitX) > 40) {
       back.push(this.img("floor-lamp", lay.waitX + waitW - 30, 48 - SIZE["floor-lamp"][1]));
     }
 
@@ -1670,20 +1850,32 @@ export default class OfficeRooms extends View {
     const ocShells = shared(SHELLS) ?? {};
     const waiting = (a) => a.status === "working"
       && Boolean(a.waiting || ocShells[a.address] || SHELL_MSG.test(reports.get(a.address)?.msg ?? ""));
+    // A festive hat over whoever's picture `who` is, when one fits: heads hardly move, so
+    // it lies still on them. The pod's window shows no more than a face, so none there.
+    const hatted = (el, who, addr) => {
+      const [, outfit, n] = /^c-(.+)-(\d+)$/.exec(who) ?? [];
+      const hat = hatOf(deco.hats, HATS_FIT[outfit]?.[n] ?? 0, hashOf(addr) >>> 4);
+      if (!hat) return el;
+      const [w, h] = SIZE[`f-hat-${hat}`];
+      return el.child(image(this.pic(`f-hat-${hat}`)).absolute().left(0).top(0).w(w * S).h(h * S));
+    };
     const person = (a, name, pos, dur, rel = false) => {
       const [w, h] = SIZE[name];
       const [ox, oy] = rel ? [0, 0] : [this.ox, this.oy];
       // In the pod the position is the window's, not the scene's: another id, so
       // nobody glides between the two kinds of position.
-      return div().id(`${rel ? "pod" : "p"}-${a.address}`).absolute().left(ox + pos.x * S).top(oy + pos.y * S).w(w * S).h(h * S)
+      const el = div().id(`${rel ? "pod" : "p"}-${a.address}`).absolute().left(ox + pos.x * S).top(oy + pos.y * S).w(w * S).h(h * S)
         .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
         .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${a.task ? `waiting on: ${a.task}` : waiting(a) ? "waiting on a shell" : a.status}`)
         .on_click(() => openTab(a))
         .child(this.figure(name));
+      return rel ? el : hatted(el, look[a.address], a.address);
     };
     const preload = new Set(["laptop-on", "laptop-off", "monitor-on", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
       "rack", "rack-busy", "git-gray", "git-green", "git-amber", "git-blue", "git-red-blink",
-      ...(binW ? ["bin-0", "bin-1", "bin-2", "bin-3"] : [])]);
+      ...(binW ? ["bin-0", "bin-1", "bin-2", "bin-3"] : []),
+      ...(deco.janitor?.carries ? [deco.janitor.carries] : []), ...(deco.janitor?.wears ? [`f-hat-${deco.janitor.wears}`] : []),
+      ...(this.sky ? Array.from({ length: BURST_COLORS * 4 }, (_, k) => `f-burst-${1 + (k >> 2)}-${k % 4}`) : [])]);
     for (const a of list) {
       const who = look[a.address];
       if (!who || !deskOf[a.address]) continue;
@@ -1737,10 +1929,10 @@ export default class OfficeRooms extends View {
       if (!SIZE[name]) continue;
       preload.add(name);
       const [w, h] = SIZE[name];
-      walkers.push(div().id(`p-${k}`).absolute().left(this.ox + g.target.x * S).top(this.oy + g.target.y * S).w(w * S).h(h * S)
+      walkers.push(hatted(div().id(`p-${k}`).absolute().left(this.ox + g.target.x * S).top(this.oy + g.target.y * S).w(w * S).h(h * S)
         .opacity(g.fade ? 0 : 1)
         .transition("left", { duration: g.dur, easing: "linear" }).transition("top", { duration: g.dur, easing: "linear" })
-        .transition("opacity", { duration: 400 }).tooltip(`${g.tip} · left`).child(this.figure(name)));
+        .transition("opacity", { duration: 400 }).tooltip(`${g.tip} · left`).child(this.figure(name)), g.who, k));
     }
 
     // Pictures are read the first time they're drawn: keep everyone's poses drawn,

@@ -196,6 +196,28 @@ export function readLocation(lat, lon) {
   return { location: { lat: Number(a), lon: Number(b) } };
 }
 
+// ---- The office's decorations ----------------------------------------------------------------
+
+// The festive days and the extras an installed office knows, each [id, name], out of the text
+// of its calendar.js. Empty for an office from before it had any.
+export function readDecorations(text) {
+  const list = (name) => {
+    try {
+      const found = JSON.parse(new RegExp(`${name} = (\\[[^;]*\\]);`).exec(text ?? "")?.[1] ?? "[]");
+      return found.filter((e) => Array.isArray(e) && e.length === 2 && e.every((s) => typeof s === "string"));
+    } catch {
+      return [];
+    }
+  };
+  return { days: list("OCCASIONS"), extras: list("EXTRAS") };
+}
+
+// The ids that are off, with `ids` turned on or off. Everything is on until it's in the list.
+export function switchOff(off, ids, on) {
+  const rest = (Array.isArray(off) ? off : []).filter((id) => !ids.includes(id));
+  return on ? rest : [...rest, ...ids];
+}
+
 // ---- The token's line in the secrets file ----------------------------------------------------
 
 const TOKEN_LINE = /^[ \t]*(?:export[ \t]+)?GITEA_TOKEN[ \t]*=[ \t]*(.*)$/m;

@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { addMod, bindKey, blockOf, hasToken, keyOf, pathTo, propsOf, readHost, readKey, readLocation, removeMod, setProps, statusOf, withToken } from "../model.js";
+import { readFileSync } from "node:fs";
+import {
+  addMod, bindKey, blockOf, hasToken, keyOf, pathTo, propsOf, readDecorations, readHost, readKey, readLocation, removeMod, setProps, statusOf,
+  switchOff, withToken,
+} from "../model.js";
+import { EXTRAS, OCCASIONS } from "../../office-rooms/calendar.js";
 
 const layout = () => ({
   id: "root", type: "row", children: [
@@ -168,6 +173,21 @@ test("sets only the token's line", () => {
   assert.equal(hasToken("export GITEA_TOKEN=\nA=1\n"), false);
   assert.equal(hasToken("GITEA_TOKEN=\"\"\n"), false);
   assert.equal(hasToken(null), false);
+});
+
+test("finds the festive days in the office's calendar", () => {
+  const text = readFileSync(new URL("../../office-rooms/calendar.js", import.meta.url), "utf8");
+  assert.deepEqual(readDecorations(text), { days: OCCASIONS, extras: EXTRAS });
+  for (const old of [null, "", "export const OCCASIONS = [[broken];", "export const OCCASIONS = [1, [\"a\"]];"]) {
+    assert.deepEqual(readDecorations(old), { days: [], extras: [] }, String(old));
+  }
+});
+
+test("switches decorations off and on", () => {
+  assert.deepEqual(switchOff(undefined, ["easter"], false), ["easter"]);
+  assert.deepEqual(switchOff(["easter", "friday"], ["easter"], true), ["friday"]);
+  assert.deepEqual(switchOff(["easter", "friday"], ["easter", "pride"], false), ["friday", "easter", "pride"]);
+  assert.deepEqual(switchOff("nonsense", ["easter"], true), []);
 });
 
 test("reads keys the way keys.json writes them", () => {

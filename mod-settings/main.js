@@ -11,7 +11,8 @@ import {
   theme, window as app, writeTextFile,
 } from "herdr";
 import {
-  MODS, REPLACES, addMod, bindKey, blockOf, hasToken, keyOf, propsOf, readHost, readLocation, removeMod, setProps, statusOf, withToken,
+  MODS, REPLACES, addMod, bindKey, blockOf, hasToken, keyOf, propsOf, readDecorations, readHost, readLocation, removeMod, setProps, statusOf,
+  switchOff, withToken,
 } from "./model.js";
 
 const WELCOMED = "mod-settings.welcomed", KEPT = "mod-settings.kept";
@@ -51,6 +52,7 @@ export default class ModSettings extends View {
     this.installed = new Set();
     this.outfits = [];
     this.outfit = "scarf";
+    this.decorations = { days: [], extras: [] }; // what the installed office can put up
     this.errors = {}; // field or setting -> text
     this.notice = null;
     this.queue = Promise.resolve();
@@ -102,6 +104,7 @@ export default class ModSettings extends View {
     if (!this.outfits.length && this.installed.has("office-rooms")) {
       const list = /OUTFITS = (\[[^\]]*\])/.exec(await readTextFile(`${appHome()}/mods/office-rooms/assets.js`).catch(() => "") ?? "");
       try { this.outfits = JSON.parse(list?.[1] ?? "[]"); } catch { this.outfits = []; }
+      this.decorations = readDecorations(await readTextFile(`${appHome()}/mods/office-rooms/calendar.js`).catch(() => null));
     }
     this.follow();
     return before !== JSON.stringify([this.file?.name, this.file?.raw, this.keys?.raw, this.token, [...this.installed], this.notice]);
@@ -474,6 +477,7 @@ export default class ModSettings extends View {
         this.row(t, "Light", null, this.segmented(t, "sky", SKIES, p.sky ?? null, (sky, cx) => this.setProp("office-rooms", { sky }, cx))),
         this.row(t, "Weather", null, this.segmented(t, "weather", WEATHERS, p.weather ?? null, (weather, cx) => this.setProp("office-rooms", { weather }, cx))),
       ], "Latitude, then longitude, in degrees; north and east are positive. With weather on Auto they are sent to open-meteo.com every half hour."),
+      ...this.festive(t, p),
       this.group(t, "Outfits", [
         ...outfits.map(([model, outfit]) => this.entry(t, `outfit-${model}`,
           [this.outfits.includes(outfit) ? this.character(outfit, "idle", 1) : div(), `${model} wears ${outfit}`],
@@ -482,6 +486,39 @@ export default class ModSettings extends View {
           [this.input(t, "model", 200), this.button(t, "add-outfit", "Add", (_e, cx) => this.addOutfit(cx))], this.errors.model),
         this.outfits.length > 0 && h_flex().w_full().p(10).gap(2).flex_wrap().children(this.outfits.map(tile)),
       ], "Known models already have their own; an entry here wins."),
+    ];
+  }
+
+  // The office's decorations: a switch for each, and a look at one out of its time.
+  festive(t, p) {
+    const { days, extras } = this.decorations;
+    if (!days.length) return [];
+    const off = Array.isArray(p.decorationsOff) ? p.decorationsOff : [];
+    const show = p.decorationsShow ?? null;
+    const put = (patch, cx) => this.setProp("office-rooms", patch, cx, "decorations");
+    const flip = (ids, on) => (_e, cx) => put({ decorationsOff: switchOff(off, ids, on) }, cx);
+    const ids = days.map(([id]) => id);
+    const about = {
+      seasons: "Trees, grass and flowers through the year. Snow lies only while it snows where you are.",
+      birthday: "Cake and party hats, a year after the office first opened and every year from then.",
+      friday: "In the waiting room.",
+    };
+    const cell = ([id, name]) => h_flex().flex_grow(1).flex_basis(250).min_w(0).h(34).px(8).gap(8).items_center().rounded(7).border_1()
+      .border_color(show === id ? t.accent : "#00000000").bg(show === id ? t.raised : "#00000000")
+      .child(this.toggle(t, `day-${id}`, !off.includes(id), flip([id], off.includes(id))))
+      .child(div().id(`look-${id}`).flex_1().min_w(0).truncate().text_size(13).cursor_pointer()
+        .text_color(off.includes(id) ? t.muted : t.foreground).tooltip(show === id ? "Back to today" : "Show it now")
+        .on_click((_e, cx) => put({ decorationsShow: show === id ? null : id }, cx)).child(name));
+    const shown = show && ([...days, ...extras].find(([id]) => id === show)?.[1] ?? show);
+    return [
+      this.group(t, "Seasons and extras", extras.map(([id, name]) => this.row(t, name, about[id] ?? null,
+        this.toggle(t, `extra-${id}`, !off.includes(id), flip([id], off.includes(id)))))),
+      this.group(t, "Festive days", [
+        this.row(t, shown ? `Showing now: ${shown}` : "Decorated on their days", shown ? "It stays until you go back to today." : "Click a name to see it now.",
+          [shown && this.button(t, "days-today", "Back to today", (_e, cx) => put({ decorationsShow: null }, cx), true),
+            this.button(t, "days-all", "All on", flip(ids, true)), this.button(t, "days-none", "All off", flip(ids, false))], this.errors.decorations),
+        h_flex().w_full().p(10).gap(2).flex_wrap().children(days.map(cell)),
+      ], "The dates are worked out for any year. When two share a day, the shorter one shows. Lamps, lanterns and fireworks wait for the dark: set Light to Night to see them."),
     ];
   }
 

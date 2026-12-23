@@ -9,10 +9,12 @@
 # office-rooms/assets.js with each picture's size in art pixels.
 import json
 import shutil
+import sys
 from pathlib import Path
 from PIL import Image, ImageOps
 
 import characters as C
+import festive
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets"
@@ -1092,9 +1094,9 @@ def main():
     sizes = {}
 
     # People: six per outfit (two trios, each with distinct hairstyles), in every animation.
-    cast = {}
+    cast, hats_fit = {}, {}
     for outfit_key, outfit in C.OUTFITS.items():
-        cast[outfit_key] = []
+        cast[outfit_key], hats_fit[outfit_key] = [], []
         people = C.pick_trio(outfit_key) + C.pick_trio(outfit_key + "/2")
         for n, (style, hair, skin, extras) in enumerate(people[:PEOPLE_PER_OUTFIT]):
             ident = C.make_identity(style, hair, skin, extras)
@@ -1108,6 +1110,7 @@ def main():
                     save_anim(f"c-{outfit_key}-{n}-{anim}", frames, ms, sizes)
             cast[outfit_key].append(f"{style} {hair} hair, {skin} skin"
                                     + (", " + ", ".join(e for e, _ in extras) if extras else ""))
+            hats_fit[outfit_key].append(festive.hats_that_fit(style, extras))
 
     # The janitor, who empties the bin: one person, in overalls.
     style, hair, skin, extras = C.pick_trio("janitor")[0]
@@ -1233,6 +1236,9 @@ def main():
     for kind in ("checker", "dark-wood", "carpet", "neon"):
         save_still(f"floor-{kind}", floor_tiles(kind), sizes)
 
+    # The seasons and the festive days.
+    live = festive.save_all(sys.modules[__name__], sizes)
+
     js = [
         "// Built by tools/build-assets.py: don't edit by hand.",
         "// Each picture's size in art pixels; files are assets/<name>@4x / @6x.",
@@ -1244,6 +1250,10 @@ def main():
         f"export const OUTFITS = {json.dumps(list(C.OUTFITS))};",
         f"export const PEOPLE_PER_OUTFIT = {PEOPLE_PER_OUTFIT};",
         f"export const SCALES = {json.dumps(list(SCALES))};",
+        "// The festive pictures that are animated, and the festive hats that fit each",
+        "// outfit's people, by their number (hats_that_fit in tools/festive.py).",
+        f"export const FESTIVE_LIVE = {json.dumps(live)};",
+        f"export const HATS_FIT = {json.dumps(hats_fit, separators=(',', ':'))};",
         "// Who each outfit's people are (for reading, not used by the mod).",
         f"export const CAST = {json.dumps(cast, indent=2)};",
         "",
