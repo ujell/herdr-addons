@@ -12,6 +12,7 @@ import { View, div, image } from "gpui-kit";
 import { agents, spaces, terminals, panes, exec, hc, window, machines as hostMachines, shared, setShared, run, props } from "herdr";
 import { SIZE, STRIPS, STRIP_GAP, PEOPLE_PER_OUTFIT, FESTIVE_LIVE, HATS_FIT } from "./assets.js";
 import { day, decorations, lookAt } from "./calendar.js";
+import { withTasks } from "./claude.js";
 import { dress, fit, hatOf, inSeason, light, row } from "./festive.js";
 
 // The scene, in art pixels (u). It is drawn at S px per u, 2 or 3.
@@ -148,8 +149,9 @@ function openTab(a) {
 // (out of view).
 const AT_WORK = new Set(["working", "blocked", "done"]);
 
-// An agent's running subagents: from the spaces mod, or a demo agent's
-// "subagents" (a number or a list of { title, agent }).
+// An agent's running subagents: OpenCode's from the spaces mod, else its own
+// "subagents": Claude Code's tasks (withTasks), or a demo agent's (a number or a
+// list of { title, agent, kind }).
 function subagentsOf(a) {
   if (Array.isArray(a.subagents)) return a.subagents;
   if (Number.isFinite(a.subagents)) return Array.from({ length: a.subagents }, (_, i) => ({ title: `subagent ${i + 1}`, agent: "general" }));
@@ -617,7 +619,9 @@ export default class OfficeRooms extends View {
     const bg = (a) => (this.background?.[a.address] && (a.status === "done" || a.status === "idle")
       ? { ...a, status: "working", waiting: true, task: this.background[a.address] } : a);
     const viewing = viewers();
-    const list = [...(fake.only ? [] : agents().filter((a) => !viewing.has(a.address)).map(bg)), ...fake.agents].filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status));
+    const labels = new Map(fake.only ? [] : terminals().map((t) => [t.address, t.labels]));
+    const real = fake.only ? [] : agents().filter((a) => !viewing.has(a.address)).map((a) => withTasks(bg(a), labels.get(a.address)));
+    const list = [...real, ...fake.agents].filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status));
     const bySpace = new Map();
     for (const a of list) {
       if (!bySpace.has(a.space)) bySpace.set(a.space, []);
@@ -1253,7 +1257,7 @@ export default class OfficeRooms extends View {
       shown.forEach((sub, j) => {
         const x = j === 1 ? slot.cx - 17 - SUB_W + 1 : slot.cx + 20 + (j === 2 ? SUB_W : 0);
         out.push(this.box(x, DESK_TOP - 10, SIZE["monitor-on"][0], SIZE["monitor-on"][1]).id(`sub-${a.address}-${j}`)
-          .tooltip(`Subagent: ${sub.title || "untitled"}${sub.agent ? ` (${sub.agent})` : ""}`)
+          .tooltip(`${!sub.kind || sub.kind === "subagent" ? "Subagent" : `Running (${sub.kind})`}: ${sub.title || "untitled"}${sub.agent ? ` (${sub.agent})` : ""}`)
           .child(image(this.pic("monitor-on")).size_full()));
       });
       const more = slot.subs.length - shown.length;

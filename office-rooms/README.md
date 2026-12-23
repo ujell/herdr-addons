@@ -141,6 +141,13 @@ shared `opencode.subagents` key that Spaces with their agents writes; a demo
 agent can give `subagents` as a number or a list of `{ "title", "agent" }`.
 A tab opened on a subagent gets no desk of its own: it's already on its agent's.
 
+Claude Code's subagents, workflows and background commands get screens the same
+way, on this machine and on others. Claude can't be asked for them: the hook of
+[Spaces with their agents](../spaces-agents/README.md#claude-codes-subagents)
+labels Claude's terminal with each, and the office reads those labels. A
+background command shows once Claude's turn has ended. An agent whose turn ended
+stays at its desk while a subagent of its own still works.
+
 The git lamp runs `git --no-optional-locks status --porcelain=v2 --branch` in
 each agent's folder every 15 seconds (on that agent's machine, through Herdr,
 for other machines), and only while the window is active after the first
@@ -153,13 +160,21 @@ full model).
 
 ## Install
 
-Use Herdr 0.1.21 or newer. From the root of the checkout, run the commands for
+What is needed:
+
+| For | You need |
+|---|---|
+| The office | Herdr 0.1.21 or newer, and [a layout that shows it](#setup) |
+| OpenCode's subagents and model outfits | [Spaces with their agents](../spaces-agents/README.md) in the layout; without it, OpenCode agents have no screens for subagents and plain clothes |
+| Claude Code's subagents and background commands | That mod's [five hooks in Claude's settings](../spaces-agents/README.md#claude-codes-subagents), on each machine Claude runs on; without them these screens never appear, and nothing says so |
+
+Only the first row is a must. From the root of the checkout, run the commands for
 your OS. They stop if the mod is already installed.
 
 **macOS / Linux**
 
 ```sh
-test ! -e ~/.config/herdr-app/mods/office-rooms && mkdir -p ~/.config/herdr-app/mods/office-rooms && cp -R office-rooms/main.js office-rooms/mod.json office-rooms/assets.js office-rooms/calendar.js office-rooms/festive.js office-rooms/assets ~/.config/herdr-app/mods/office-rooms/
+test ! -e ~/.config/herdr-app/mods/office-rooms && mkdir -p ~/.config/herdr-app/mods/office-rooms && cp -R office-rooms/main.js office-rooms/mod.json office-rooms/assets.js office-rooms/calendar.js office-rooms/claude.js office-rooms/festive.js office-rooms/assets ~/.config/herdr-app/mods/office-rooms/
 ```
 
 **Windows (PowerShell)**
@@ -168,7 +183,7 @@ test ! -e ~/.config/herdr-app/mods/office-rooms && mkdir -p ~/.config/herdr-app/
 $dest = "$env:USERPROFILE\.config\herdr-app\mods\office-rooms"
 if (Test-Path $dest) { throw "office-rooms is already installed" }
 New-Item -ItemType Directory -Path $dest | Out-Null
-Copy-Item office-rooms\main.js, office-rooms\mod.json, office-rooms\assets.js, office-rooms\calendar.js, office-rooms\festive.js -Destination $dest
+Copy-Item office-rooms\main.js, office-rooms\mod.json, office-rooms\assets.js, office-rooms\calendar.js, office-rooms\claude.js, office-rooms\festive.js -Destination $dest
 Copy-Item office-rooms\assets -Destination $dest -Recurse
 ```
 
