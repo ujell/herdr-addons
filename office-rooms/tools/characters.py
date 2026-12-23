@@ -28,6 +28,8 @@ BASE_COLORS = {
     "k": "#f4f6fa", "K": "#6b4226", "o": "#d99a48", "O": "#5b3a2c",
     # A game controller and its buttons.
     "q": "#3a3f4a", "Q": "#e0504a", "u": "#7fe0ff",
+    # Soot.
+    "x": "#5e5650",
 }
 
 # ---------------------------------------------------------------- body parts
@@ -60,6 +62,14 @@ FACES = {
     "talk": {11: "...ssrrsssmmsssrrss...", 12: "...sssssssmmsssssss..."},
     "chew": {11: "...ssrrssmmmmssrrss..."},
     "sip": {9: ".......ss....ss.......", 11: "...ssrrssssssssrrss..."},
+    # The mouth's corners down; the same with the eyes shut.
+    "sad": {11: "...ssrrsssmmsssrrss...", 12: ".........m..m........."},
+    "slump": {9: ".......ss....ss.......", 12: ".........m..m........."},
+    # The laptop blew up: eyes wide, then only puzzled, with soot on the face.
+    "shock": {8: "......wwww..wwww......", 9: "......weew..weew......", 10: "......weew..weew......",
+              11: "....xxs...mm...sxx....", 12: "....xxx...mm....xx....", 13: "......x.........x....."},
+    "soot": {8: ".....xx...............", 11: "....xxs...mm...sxx....", 12: "....xxx.........xx....",
+             13: "......x.........x....."},
 }
 
 # The torso without arms, from canvas row 16.
@@ -195,6 +205,49 @@ ARMS = {
         "...cC..",
         "....cC.",
     ], -4, -9),
+    # Scratching the head: the arm up beside it, the hand on top; then a pixel further.
+    "scratch": ([
+        "..sss",
+        ".ccss",
+        "cC...",
+        "cC...",
+        "cC...",
+        "cC...",
+        "cC...",
+        "cC...",
+        "cC...",
+        "cC...",
+        "cC...",
+        "cC...",
+        "cC...",
+        ".cC..",
+        ".cC..",
+        "..cC.",
+    ], -3, -15),
+    "scratch2": ([
+        "...sss",
+        ".cccss",
+        "cC....",
+        "cC....",
+        "cC....",
+        "cC....",
+        "cC....",
+        "cC....",
+        "cC....",
+        "cC....",
+        "cC....",
+        "cC....",
+        "cC....",
+        ".cC...",
+        ".cC...",
+        "..cC..",
+    ], -3, -15),
+    # The forearm flat on the desk, beside a head that lies on it.
+    "flat": ([
+        ".cc",
+        "cCC",
+        "sss",
+    ], -1, 0),
     # The same, the hand a pixel lower: alternate with "up" to wave.
     "up2": ([
         "ss....",
@@ -310,6 +363,19 @@ ANIMATIONS = {
         {}, {}, {"bob": 1}, {"bob": 1}, {"head": (1, 0)}, {"head": (1, 0)},
         {"face": "blink"}, {}, {"bob": 1}, {"head": (-1, 0)}, {"head": (-1, 0)}, {},
     )]),
+    # Out of quota: the head on the desk, a slow sigh. Only what lies on the desk or
+    # shows above it is drawn (cut), as this picture goes in front of the desk.
+    "slump": (450, [{"face": "slump", "bob": 3, "head": (0, 6 + d), "arm_l": "flat", "arm_r": "flat", "cut": 25}
+                    for d in (0, 0, 0, 1, 1, 1)]),
+    # The laptop blew up: hands up, trembling; then scratching the head.
+    "shock": (90, [{"face": "shock", "arm_l": "up", "arm_r": "up", "head": (d, 0)} for d in (0, 1, 0, -1)]),
+    "scratch": (260, [{"face": "soot", "arm_r": a, "bob": b} for a, b in (
+        ("scratch", 0), ("scratch2", 0), ("scratch", 0), ("scratch2", 0), ("scratch", 1), ("scratch", 1))]),
+    # Walking off with the head down.
+    "trudge": (190, [
+        {"legs": "walk1", "bob": 1, "head": (0, 1), "face": "sad"}, {"head": (0, 1), "face": "sad"},
+        {"legs": "walk2", "bob": 1, "head": (0, 1), "face": "sad"}, {"head": (0, 1), "face": "sad"},
+    ]),
     # Waving with the viewer's-right hand.
     "wave": (180, [
         {"arm_r": "up"}, {"arm_r": "up2"}, {"arm_r": "up"}, {"arm_r": "up2"},
@@ -786,6 +852,11 @@ def compose(identity, outfit, pose):
     else:
         stamp(canvas, head, hx, hy + bob)
         arms()
+    # Below the desk's top only the head shows: the body is behind the desk.
+    if p.get("cut"):
+        body = [["."] * W for _ in range(H)]
+        stamp(body, head, hx, hy + bob)
+        canvas[p["cut"] - 1:] = body[p["cut"] - 1:]
     return canvas
 
 

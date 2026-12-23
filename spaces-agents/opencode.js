@@ -145,7 +145,9 @@ export function opencodeCandidates(machine, home, known = null) {
   return known ? [known, ...candidates.filter(c => c !== known)] : candidates;
 }
 
-export async function readJobs(exec, addresses = [], home = "", { machine = null, binary: known = null, cache = null } = {}) {
+// `since`: terminal address -> when its state last changed; `looks`: a Map kept between calls for
+// one machine, with what was found at the end of each terminal's last turn (without it, `errors` stays empty).
+export async function readJobs(exec, addresses = [], home = "", { machine = null, binary: known = null, cache = null, since = {}, looks = null } = {}) {
   const candidates = opencodeCandidates(machine, home, known);
   let binary;
   const request = (command, path) => exec(command, ["api", "get", path], { timeout: 5000 });
@@ -183,6 +185,7 @@ export async function readJobs(exec, addresses = [], home = "", { machine = null
     else for (const id of Object.keys(terminal.records ?? {})) ids.add(id);
   }
   const sessions = new Map();
+  const fresh = new Set(); // the sessions asked for in this look
   // Without OpenCode's activity, nothing says a session stood still: ask for all of them.
   const kept = (id) => {
     const c = active && cache?.get(id);
@@ -196,8 +199,11 @@ export async function readJobs(exec, addresses = [], home = "", { machine = null
     const values = await Promise.all(batch.map(async id => {
       const session = kept(id);
       if (session) return { data: session };
-      try { return await get(`/api/session/${encodeURIComponent(id)}`); }
-      catch { return null; }
+      try {
+        const value = await get(`/api/session/${encodeURIComponent(id)}`);
+        fresh.add(id);
+        return value;
+      } catch { return null; }
     }));
     for (const value of values) {
       if (!value) continue;
@@ -235,12 +241,51 @@ export async function readJobs(exec, addresses = [], home = "", { machine = null
       } catch { /* Without it, the terminal just counts as working. */ }
     }));
   }
+  // Whether each terminal's last turn ended because the model gave an error. Looked at once
+  // after a turn: when its state changed, as a turn that fails at once is over between two looks.
+  // { address: { since, error: null | { kind, message, at } } }; not there: not known (yet).
+  const errors = {};
+  if (active && looks) {
+    await Promise.all(Object.keys(records).map(async address => {
+      const id = terminalSession(address, records, [...sessions.values()])?.id;
+      if (!id || active[id]) { looks.delete(address); return; }
+      const at = since[address] ?? null, last = looks.get(address);
+      if (last?.id === id && last.since === at) { errors[address] = { since: at, error: last.error }; return; }
+      try {
+        const r = fresh.has(id) ? sessions.get(id) : await get(`/api/session/${encodeURIComponent(id)}`);
+        const session = r?.data ?? r;
+        let error = null;
+        if (session?.outcome === "failed") {
+          const m = await get(`/api/session/${encodeURIComponent(id)}/message?limit=3`);
+          error = turnError(m?.data ?? m);
+        }
+        if (session?.id === id) sessions.set(id, session);
+        looks.set(address, { id, since: at, error });
+        errors[address] = { since: at, error };
+      } catch { /* Asked again next time. */ }
+    }));
+    for (const address of looks.keys()) if (!records[address]) looks.delete(address);
+  }
   // Only the sessions reached this time stay remembered.
   if (cache) {
     cache.clear();
     for (const s of sessions.values()) cache.set(s.id, { session: s, active: Boolean(active?.[s.id]) });
   }
-  return { jobs, records, sessions: [...sessions.values()], binary, active, shells };
+  return { jobs, records, sessions: [...sessions.values()], binary, active, shells, errors };
+}
+
+// The error that ended the latest turn (messages newest first), or null: its kind, "limit" when
+// the plan or the credit is used up or asks came too fast, else "error"; a line of what the
+// provider says (not its raw answer, which the error has too); and when.
+const LIMIT_TYPE = /(?:usage|rate|chatgpt)[-_. ]?limit|quota/i;
+const LIMIT_TEXT = /usage limit|rate.?limit|quota|too many requests|insufficient (?:funds|balance|credits?)|out of credits?/i;
+export function turnError(messages) {
+  const last = (Array.isArray(messages) ? messages : []).find(m => m?.type === "assistant" || m?.type === "idle");
+  const e = last?.error;
+  if (!e || typeof e !== "object") return null;
+  const message = [...String(e.message ?? e.type ?? "The model gave an error").split("\n")[0].trim()].slice(0, 160).join("");
+  const limit = LIMIT_TYPE.test(e.type ?? "") || LIMIT_TEXT.test(e.message ?? "") || e.status === 429 || e.status === 402;
+  return { kind: limit ? "limit" : "error", message, at: last.time?.completed ?? last.time?.created ?? null };
 }
 
 // Newest first, as OpenCode lists them: is the latest assistant message running a shell?

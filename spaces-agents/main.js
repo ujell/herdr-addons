@@ -106,6 +106,9 @@ const TOKENS = "opencode.tokens";
 // OpenCode terminals running a shell command right now ({ address: true }), so the
 // office can show them waiting on it rather than thinking.
 const SHELLS = "opencode.shells";
+// How each OpenCode terminal's last turn ended, for the office: { address: { since, error } },
+// error null or { kind: "limit" | "error", message, at }; since: the agent state it is about.
+const ERRORS = "opencode.errors";
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 // The most urgent of some statuses, idle not counting.
 const urgent = (statuses) => statuses.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
@@ -200,6 +203,8 @@ export default class Spaces extends View {
     this.oc = new Map();
     this.ocBinary = new Map();
     this.ocSessions = new Map(); // per machine: its sessions, kept between looks (see readJobs)
+    this.ocLooks = new Map(); // per machine: how its terminals' last turns ended (see readJobs)
+    this.ocStates = null; // the OpenCode agents' states at the last look
     this.ocErrors = [];
     if (!checking()) {
       this.refreshOpencode(cx);
@@ -220,6 +225,12 @@ export default class Spaces extends View {
     const due = this.due(now, sp, panes());
     if (due.size) this.refreshGit(due, cx);
     if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now)) cx.notify();
+    // A turn that just ended may have failed: look now, not at the next poll.
+    if (!this.ocLoading && this.ocStates !== null && window()?.active && this.ocStates !== this.opencodeStates()) this.refreshOpencode(cx);
+  }
+
+  opencodeStates() {
+    return agents().filter(isOpencode).map((a) => `${a.address} ${a.since}`).join("\n");
   }
 
   // Places whose git could have changed: new ones (a new space, a cd), where a
@@ -280,16 +291,21 @@ export default class Spaces extends View {
       if (this.ocLoading || !window()?.active) return;
       this.ocLoading = true;
       try {
-        const addresses = agents().filter(isOpencode).map((a) => a.address);
+        this.ocStates = this.opencodeStates();
+        const list = agents().filter(isOpencode);
+        const addresses = list.map((a) => a.address);
+        const since = Object.fromEntries(list.map((a) => [a.address, a.since ?? null]));
         // A machine the list already shows as away isn't asked (or reported) again;
         // until the list has loaded, no other machine is.
         const away = (m) => !this.machinesKnown || this.machines.some((k) => k.name === m && k.state !== "connected");
         const others = [...new Set(addresses.map(machineOf))].filter((m) => !m || !away(m));
         const results = await Promise.all(others.map(async (machine) => {
           if (!this.ocSessions.has(machine)) this.ocSessions.set(machine, new Map());
+          if (!this.ocLooks.has(machine)) this.ocLooks.set(machine, new Map());
           try {
             const data = await readJobs((command, args, options) => command === "hc" ? hc(args) : exec(command, args, { ...options, on: machine }),
-              addresses, machine ? "" : home(), { machine, binary: this.ocBinary.get(machine), cache: this.ocSessions.get(machine) });
+              addresses, machine ? "" : home(), { machine, binary: this.ocBinary.get(machine), cache: this.ocSessions.get(machine),
+                since, looks: this.ocLooks.get(machine) });
             if (data.binary) this.ocBinary.set(machine, data.binary);
             return { machine, data, error: null };
           } catch (error) { return { machine, data: NO_JOBS, error: String(error) }; }
@@ -357,6 +373,13 @@ export default class Spaces extends View {
     if (shellText !== this.publishedShells) {
       this.publishedShells = shellText;
       setShared(SHELLS, shells);
+    }
+    const errors = {};
+    for (const d of this.oc.values()) Object.assign(errors, d.errors ?? {});
+    const errorText = JSON.stringify(errors);
+    if (errorText !== this.publishedErrors) {
+      this.publishedErrors = errorText;
+      setShared(ERRORS, errors);
     }
   }
 

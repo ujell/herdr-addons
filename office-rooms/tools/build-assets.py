@@ -25,11 +25,12 @@ MARK = {"ansi1": "#d9649a", "ansi2": "#3fae6a", "ansi3": "#e3814f", "ansi4": "#5
         "ansi5": "#8b7cf6", "ansi6": "#22a99a", "plain": "#9aa0aa"}
 PEOPLE_PER_OUTFIT = 6
 # Animations the mod uses, with their frame time in ms (from characters.ANIMATIONS).
-PEOPLE_ANIMS = ("idle", "wave", "cheer", "walk", "run", "sleep", "chat", "sip", "munch", "play", "wait")
+PEOPLE_ANIMS = ("idle", "wave", "cheer", "walk", "run", "sleep", "chat", "sip", "munch", "play", "wait",
+                "slump", "shock", "scratch", "trudge")
 # Of these, the ones that go on while the window isn't focused (see save_strip):
 # who crosses the floor, and who waves for you, next to a "!" that moves anyway.
 # The rest stand still then, so a quiet office doesn't keep the window drawing.
-PEOPLE_STRIPS = ("walk", "run", "wave")
+PEOPLE_STRIPS = ("walk", "run", "wave", "trudge")
 
 
 def rgba(h):
@@ -411,6 +412,65 @@ def bubble(kind):
         for x, y in ((6, 1), (5, 2), (6, 2), (4, 3), (5, 3), (2, 3), (3, 4), (4, 4), (2, 2)):
             g[y][x] = "x"
     return sprite(["".join(r) for r in g], {"w": "#ffffff", "x": "#e0504a" if kind == "alert" else "#3aa05a"})
+
+
+# When a model doesn't answer: an empty battery over who is out of quota; sparks, smoke
+# and a "?!" when the laptop blows up; a rain cloud for the way to the waiting room.
+def battery(lit):
+    red = "r" if lit else "w"
+    side, end = f"w{red}{red}" + "w" * 11 + "..", f"w{red}{red}" + "w" * 11 + "kk"
+    return sprite(["w" * 14 + "..", side, end, end, side, "w" * 14 + ".."], {"w": "#ffffff", "r": "#e0403a", "k": "#3b2a2a"})
+
+
+def puzzled():
+    g = [list(r) for r in BUBBLE]
+    for x, y in ((2, 1), (3, 1), (4, 2), (3, 3), (3, 5), (6, 1), (6, 2), (6, 3), (6, 5)):
+        g[y][x] = "x"
+    return sprite(["".join(r) for r in g], {"w": "#ffffff", "x": "#e0504a"})
+
+
+def sparks(frame):
+    """Sparks flying up out of the laptop, `frame` of 4, further each time."""
+    im = Image.new("RGBA", (38, 16), (0, 0, 0, 0))
+    # Mostly to the sides, so the face stays in view: from the laptop's edges outward.
+    rays = ((-4, -3), (-3, -4), (-4, -1), (-2, -2), (4, -3), (3, -4), (4, -1), (2, -2))
+    for i, (dx, dy) in enumerate(rays):
+        t = (frame + 3 * i) % 4
+        x, y = (12 if dx < 0 else 25) + dx * t, 14 + dy * t + (t * t) // 2
+        color = ("#ffffff", "#fff07a", "#ffc030", "#f0702a")[t]
+        for px, py in ((x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)) if t < 2 else ((x, y), (x + 1, y)):
+            if 0 <= px < 38 and 0 <= py < 16:
+                im.putpixel((px, py), rgba(color))
+    return im
+
+
+def smoke(frame):
+    """Puffs rising and spreading, `frame` of 6."""
+    im = Image.new("RGBA", (20, 24), (0, 0, 0, 0))
+    for k in range(3):
+        t = (frame + 2 * k) % 6
+        r = 2 + t * 0.5
+        cx, cy = 10 + (1.5 if (t + k) % 4 < 2 else -1.5) * (t / 3), 21 - t * 3.4
+        for y in range(24):
+            for x in range(20):
+                if (x - cx) ** 2 + (y - cy) ** 2 <= r * r:
+                    im.putpixel((x, y), rgba("#8a8a92" if (x - cx) + (y - cy) > r * 0.4 else "#a6a6ae"))
+    return im
+
+
+def rain_cloud(frame):
+    """A small dark cloud, raining, `frame` of 3."""
+    rows = [".....lll........", "...lllccc.lll...", "..llccccclcccc..", ".lccccccccccccc.",
+            "lccccccccccccccc", "cccCcccccCccccCc", ".CCCCCCCCCCCCCC."]
+    top = sprite(rows, {"l": "#a4acba", "c": "#8a92a2", "C": "#6c7484"})
+    im = Image.new("RGBA", (18, 16), (0, 0, 0, 0))
+    im.paste(top, (0, 0))
+    for i, x in enumerate((3, 7, 11, 14)):
+        y = 9 + (2 * frame + 3 * i) % 6
+        for d in range(2):
+            if y + d < 16:
+                im.putpixel((x, y + d), rgba("#5aa0e8"))
+    return im
 
 
 def zzz():
@@ -1205,6 +1265,11 @@ def main():
     save_still("couch-arms", arms, sizes)
     save_still("bubble-alert", bubble("alert"), sizes)
     save_still("bubble-done", bubble("done"), sizes)
+    save_still("bubble-puzzled", puzzled(), sizes)
+    save_anim("battery-empty", [battery(True), battery(False)], 600, sizes)
+    save_anim("sparks", [sparks(f) for f in range(4)], 80, sizes)
+    save_anim("smoke", [smoke(f) for f in range(6)], 140, sizes)
+    save_anim("rain-cloud", [rain_cloud(f) for f in range(3)], 150, sizes)
     save_still("zzz", zzz(), sizes)
     save_still("floor-wood", floor_wood(), sizes)
     save_still("floor-corridor", floor_corridor(), sizes)

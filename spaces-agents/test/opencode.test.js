@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { childViewers, matchJobs, modelLabel, readJobs, runningShell, terminalModel } from "../opencode.js";
+import { childViewers, matchJobs, modelLabel, readJobs, runningShell, terminalModel, turnError } from "../opencode.js";
 
 const root = { id: "root", location: { directory: "/project" } };
 const child = { id: "child", parentID: "root", location: root.location };
@@ -218,6 +218,41 @@ test("a running shell in the newest assistant message counts, others don't", () 
   // Only the newest assistant message: an older running part is stale.
   assert.equal(runningShell([said({ type: "text" }), said(tool("shell", "running"))]), false);
   assert.equal(runningShell(null), false);
+});
+
+test("tells a used-up quota from other errors, and only of the latest turn", () => {
+  const failed = (error) => [{ type: "idle", time: { created: 7 }, error }, { type: "assistant", error }];
+  assert.deepEqual(turnError(failed({ type: "provider.chatgpt-limit", message: "ChatGPT usage limit reached.\nMore", status: 200 })),
+    { kind: "limit", message: "ChatGPT usage limit reached.", at: 7 });
+  const kind = (error) => turnError(failed(error)).kind;
+  assert.equal(kind({ type: "x", message: "You exceeded your current quota" }), "limit");
+  assert.equal(kind({ type: "x", message: "slow down", status: 429 }), "limit");
+  assert.equal(kind({ type: "x", message: "The context is over the model's limit" }), "error");
+  assert.equal(kind({ type: "provider.auth", message: "Invalid API key", status: 401 }), "error");
+  assert.equal(turnError([{ type: "assistant" }, ...failed({ message: "old" })]), null);
+  assert.equal(turnError(null), null);
+});
+
+test("finds the error of a turn that failed between two looks, and asks once a turn", async () => {
+  const paths = [], cache = new Map(), looks = new Map();
+  let outcome = "succeeded", active = {};
+  const exec = async (cmd, args) => {
+    if (cmd === "hc") return { code: 0, stdout: JSON.stringify({ records: null, foreground: { argv: ["opencode", "-s", "root"] } }) };
+    paths.push(args[2]);
+    const out = args[2] === "/api/experimental/job" ? { data: [] } : args[2] === "/api/session/active" ? { data: active }
+      : args[2].includes("/message") ? { data: [{ type: "idle", time: { created: 5 }, error: { type: "x", message: "Server down" } }] }
+      : { data: { ...root, outcome } };
+    return { code: 0, stdout: JSON.stringify(out) };
+  };
+  const look = async (since) => { paths.length = 0; return (await readJobs(exec, ["t1"], "/home/user", { cache, looks, since: { t1: since } })).errors; };
+  assert.deepEqual(await look(1), { t1: { since: 1, error: null } });
+  outcome = "failed"; // Idle at both looks: only the state's time tells there was a turn.
+  const found = { t1: { since: 2, error: { kind: "error", message: "Server down", at: 5 } } };
+  assert.deepEqual(await look(2), found);
+  assert.deepEqual(await look(2), found);
+  assert.ok(!paths.some((p) => p.startsWith("/api/session/root")));
+  active = { root: { type: "running" } };
+  assert.deepEqual(await look(3), {});
 });
 
 test("asks for the newest messages only of running sessions", async () => {

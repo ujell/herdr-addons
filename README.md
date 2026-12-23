@@ -24,7 +24,8 @@ Each mod’s README covers installation, setup, and verification.
 ![A pixel-art office: two rooms with agents at their desks, two more chatting on a sofa, and a garden with blossoming trees](docs/office-rooms.png)
 
 Every space is a room, every agent has a desk. Whoever needs you waves, whoever is
-done cheers, and whoever has nothing to do walks over to the sofa. Clothes show the
+done cheers, and whoever has nothing to do walks over to the sofa. Out of quota, an
+OpenCode agent's head goes down on the desk. Clothes show the
 model, desks get messier as a session goes on, and the lamp beside each desk shows
 the state of its git repository.
 

@@ -26,6 +26,14 @@ It follows your sun, your weather and the calendar:
   window is active.
 - Blocked agents wave with a red "!".
 - Done agents show a green check and wave both hands.
+- When an OpenCode agent's model gives an error instead of an answer, you see it.
+  Out of quota, the agent puts its head on the desk under an empty battery. For any
+  other error the laptop blows up, and the agent wonders what that was, with soot on
+  its face. Then it walks off under a rain cloud, which stays until a message works
+  again. Hover the agent for what the provider said.
+
+  ![Three desks: a head on the desk under an empty battery, a laptop blowing up, and an agent with soot on its face scratching its head; a fourth agent drinks coffee under a rain cloud](../docs/office-errors.png)
+
 - Idle agents get up and walk along the corridor at the front to the waiting
   room, with a tag in their space's color. It grows with them: a sofa (where
   they chat, or doze when alone), a coffee machine, a snack machine, a nap
@@ -142,6 +150,12 @@ agent can give `subagents` as a number or a list of `{ "title", "agent" }`.
 A tab opened on a subagent gets no desk of its own: it's already on its agent's.
 Once the subagent has finished, its screen is off, and goes when you close the tab.
 
+OpenCode's errors come from the shared `opencode.errors` key that Spaces with their
+agents writes. It asks OpenCode after each turn, so an agent waits at its desk for up
+to 5 seconds until that is known. On another machine, an agent that is done stays at
+its desk with its error until you've looked. A demo agent that is idle or done can
+have an `error`: `limit` or `error`.
+
 Claude Code's subagents, workflows and background commands get screens the same
 way, on this machine and on others. Claude can't be asked for them: the hook of
 [Spaces with their agents](../spaces-agents/README.md#claude-codes-subagents)
@@ -166,7 +180,7 @@ What is needed:
 | For | You need |
 |---|---|
 | The office | Herdr 0.1.21 or newer, and [a layout that shows it](#setup) |
-| OpenCode's subagents and model outfits | [Spaces with their agents](../spaces-agents/README.md) in the layout; without it, OpenCode agents have no screens for subagents and plain clothes |
+| OpenCode's subagents, errors and model outfits | [Spaces with their agents](../spaces-agents/README.md) in the layout; without it, OpenCode agents have no screens for subagents and plain clothes, and just leave when their model gives an error |
 | Claude Code's subagents and background commands | That mod's [five hooks in Claude's settings](../spaces-agents/README.md#claude-codes-subagents), on each machine Claude runs on; without them these screens never appear, and nothing says so |
 
 Only the first row is a must. From the root of the checkout, run the commands for
@@ -175,7 +189,7 @@ your OS. They stop if the mod is already installed.
 **macOS / Linux**
 
 ```sh
-test ! -e ~/.config/herdr-app/mods/office-rooms && mkdir -p ~/.config/herdr-app/mods/office-rooms && cp -R office-rooms/main.js office-rooms/mod.json office-rooms/assets.js office-rooms/calendar.js office-rooms/claude.js office-rooms/festive.js office-rooms/assets ~/.config/herdr-app/mods/office-rooms/
+test ! -e ~/.config/herdr-app/mods/office-rooms && mkdir -p ~/.config/herdr-app/mods/office-rooms && cp -R office-rooms/main.js office-rooms/mod.json office-rooms/assets.js office-rooms/calendar.js office-rooms/claude.js office-rooms/festive.js office-rooms/trouble.js office-rooms/assets ~/.config/herdr-app/mods/office-rooms/
 ```
 
 **Windows (PowerShell)**
@@ -184,7 +198,7 @@ test ! -e ~/.config/herdr-app/mods/office-rooms && mkdir -p ~/.config/herdr-app/
 $dest = "$env:USERPROFILE\.config\herdr-app\mods\office-rooms"
 if (Test-Path $dest) { throw "office-rooms is already installed" }
 New-Item -ItemType Directory -Path $dest | Out-Null
-Copy-Item office-rooms\main.js, office-rooms\mod.json, office-rooms\assets.js, office-rooms\calendar.js, office-rooms\claude.js, office-rooms\festive.js -Destination $dest
+Copy-Item office-rooms\main.js, office-rooms\mod.json, office-rooms\assets.js, office-rooms\calendar.js, office-rooms\claude.js, office-rooms\festive.js, office-rooms\trouble.js -Destination $dest
 Copy-Item office-rooms\assets -Destination $dest -Recurse
 ```
 

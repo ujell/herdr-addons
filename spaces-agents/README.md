@@ -61,6 +61,12 @@ shared under `opencode.shells` (terminal address → `true`), so the office can
 show them waiting on it rather than thinking. That asks OpenCode for a running
 session's three newest messages on each look.
 
+How each OpenCode terminal's last turn ended is shared under `opencode.errors`
+(terminal address → `{ since, error }`; `error` is null, or its kind, `limit` for
+a used-up quota and `error` for the rest, one line of what the provider says, and
+when), so the office can show that the model didn't answer. OpenCode is asked once
+after each turn, on this machine and on others. A turn you stopped isn't an error.
+
 ## Past conversations
 
 After a restart of the computer, Herdr brings its tabs back as plain shells. The

@@ -291,6 +291,16 @@ const SCENES = {
     return page(`<div style="display:flex;align-items:center;gap:12px;height:64px">${frame(v.render(cx).html(), 150, 34, "flex:none;white-space:nowrap")}${tip(v.note.tip)}</div>`, 600, 64);
   },
 };
+SCENES["office-errors"] = async () => {
+  const who = [["d1", "done", "openai/gpt-6.3-astra", "limit"], ["d1", "done", "deepseek/deepseek-v4", "error"], ["d2", "done", "qwen/qwen-3.8", "error"], ["d2", "idle", "google/gemma", "error"]];
+  H.shared = { "office-rooms.waste": { n: 0, closed: [] }, "office-rooms.born": 1 };
+  const v = await start("office-rooms", { sky: "day", decorationsShow: "spring", demo: { only: true, order: ["coffee", "sofa"], spaces: [{ id: "d1", name: "storefront" }, { id: "d2", name: "billing" }],
+    agents: who.map(([space, status, model, error]) => ({ space, status, model, error, age: 20, app: "opencode" })) } });
+  v.size = { width: 760, height: 160 };
+  v.render(cx);
+  v.troubles.of["demo/1"].start = null; // Caught as it blows up; the others are over it.
+  return page(frame(v.render(cx).html(), 760, 160, "border:0;border-radius:9px"), 760, 160);
+};
 for (const [name, w, props, demo = {}] of [
   ["office-rooms", 1500, { sky: "day" }],
   ["office-rooms-night", 1500, { sky: "night", decorationsShow: "summer" }],
