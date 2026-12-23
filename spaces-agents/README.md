@@ -49,7 +49,7 @@ Herdr machines are asked through herdr-core while they're connected and run an
 OpenCode terminal. If an OpenCode can't be reached while it runs terminals, the panel
 header says so. The matched subagents are shared with other mods under the
 `opencode.subagents` key (parent terminal address → its subagents' id, title,
-agent and status), written only when they change, so the
+agent, status and the terminal of a tab opened on it), written only when they change, so the
 [Office rooms](../office-rooms/README.md) mod can put them on their agent's
 desk. Each OpenCode terminal's model is shared the same way under
 `opencode.models` (terminal address → `provider/model`), so the office can

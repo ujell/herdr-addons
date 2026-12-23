@@ -94,7 +94,8 @@ export function tone(t, status) {
 }
 
 // Shared with other mods (the office):
-// { [parent terminal address]: [{ id, title, agent, status }] }.
+// { [parent terminal address]: [{ id, title, agent, status, viewer }] }; viewer: the
+// terminal of the tab opened on that subagent, or null.
 const SUBAGENTS = "opencode.subagents";
 // Each OpenCode terminal's model ("provider/model"), for the office rooms' outfits.
 const MODELS = "opencode.models";
@@ -313,7 +314,7 @@ export default class Spaces extends View {
   publish() {
     const out = {};
     for (const [address, jobs] of this.matchOpencode(agents()))
-      out[address] = jobs.map((j) => ({ id: j.id, title: j.title, agent: j.agent ?? null, status: j.status }));
+      out[address] = jobs.map((j) => ({ id: j.id, title: j.title, agent: j.agent ?? null, status: j.status, viewer: j.viewer ?? null }));
     const text = JSON.stringify(out);
     if (text !== this.published) {
       this.published = text;

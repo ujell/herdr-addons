@@ -139,6 +139,7 @@ left, the third on the right again; with more, a small "+N" shows how many
 more (hover a screen or the badge for what they're doing). They come from the
 shared `opencode.subagents` key that Spaces with their agents writes; a demo
 agent can give `subagents` as a number or a list of `{ "title", "agent" }`.
+A tab opened on a subagent gets no desk of its own: it's already on its agent's.
 
 The git lamp runs `git --no-optional-locks status --porcelain=v2 --branch` in
 each agent's folder every 15 seconds (on that agent's machine, through Herdr,

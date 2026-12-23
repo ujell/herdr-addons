@@ -156,6 +156,9 @@ function subagentsOf(a) {
   const all = shared(SUBAGENTS);
   return Array.isArray(all?.[a.address]) ? all[a.address] : [];
 }
+// Terminals of tabs opened on a subagent: it has its screen on its agent's desk
+// already, so it's no agent of its own.
+const viewers = () => new Set(Object.values(shared(SUBAGENTS) ?? {}).flat().map((s) => s?.viewer).filter(Boolean));
 
 // A room's desks: each agent's slot, wider by a screen per subagent shown (the
 // first on the right, the second on the left, the third on the right again), and
@@ -613,7 +616,8 @@ export default class OfficeRooms extends View {
     // in the background (a shell it left going) is still at work, waiting on it.
     const bg = (a) => (this.background?.[a.address] && (a.status === "done" || a.status === "idle")
       ? { ...a, status: "working", waiting: true, task: this.background[a.address] } : a);
-    const list = [...(fake.only ? [] : agents().map(bg)), ...fake.agents].filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status));
+    const viewing = viewers();
+    const list = [...(fake.only ? [] : agents().filter((a) => !viewing.has(a.address)).map(bg)), ...fake.agents].filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status));
     const bySpace = new Map();
     for (const a of list) {
       if (!bySpace.has(a.space)) bySpace.set(a.space, []);
@@ -1029,7 +1033,12 @@ export default class OfficeRooms extends View {
     const present = new Set(everyone.map((a) => a.address));
     const gone = Object.entries(this.levelOf).filter(([k]) => !present.has(k));
     for (const [k] of gone) delete this.levelOf[k];
-    for (const a of everyone) this.levelOf[a.address] = this.clutterOf(a);
+    // A tab opened on a subagent has no desk, so closing it leaves no mess.
+    const viewing = viewers();
+    for (const a of everyone) {
+      if (viewing.has(a.address)) delete this.levelOf[a.address];
+      else this.levelOf[a.address] = this.clutterOf(a);
+    }
     if (gone.length && this.started) cx.timer.after(0, (cx) => this.addWaste(gone, cx));
     const live = new Set(list.map((a) => a.address));
     for (const k of Object.keys(this.spot)) {
