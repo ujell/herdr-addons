@@ -627,7 +627,9 @@ export default class OfficeRooms extends View {
     const viewing = viewers();
     const labels = new Map(fake.only ? [] : terminals().map((t) => [t.address, t.labels]));
     const real = fake.only ? [] : agents().filter((a) => !viewing.has(a.address)).map((a) => withTasks(bg(a), labels.get(a.address)));
-    const everyone = [...real, ...fake.agents], now = Date.now();
+    // Herdr keeps the agents of a machine that can't be reached, as they were: they leave.
+    const away = new Set([...fake.offline, ...hostMachines().filter((h) => h.name && h.layout === "unavailable").map((h) => h.name)]);
+    const everyone = [...real, ...fake.agents].filter((a) => !away.has(machineOf.get(a.space))), now = Date.now();
     const place = (a) => (this.trip[a.address] ? (this.trip[a.address].to === "desk" ? "coming" : null) : this.spot[a.address] === "desk" ? "desk" : null);
     this.troubleDue = this.troubles.look(everyone, fake.only ? undefined : shared(ERRORS), place, now);
     const list = everyone.filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status) || this.troubles.stays(a, now));
@@ -676,8 +678,7 @@ export default class OfficeRooms extends View {
       let k = hashOf(name) % STYLES.length;
       for (let i = 0; i < STYLES.length && used.has(k); i++) k = (k + 1) % STYLES.length;
       used.add(k);
-      const offline = fake.offline.includes(name) || hostMachines().some((h) => h.name === name && h.layout === "unavailable");
-      return { name, ...m, style: STYLES[k], offline };
+      return { name, ...m, style: STYLES[k], offline: away.has(name) };
     });
     return { list, rooms, free, machines: out, repo };
   }

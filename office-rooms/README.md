@@ -95,8 +95,8 @@ It follows your sun, your weather and the calendar:
   agents show up only while they work or wait for you; done, they stay at
   their desk with the check until you've looked; idle, they've gone home, and
   with nobody at work the lights are off over an empty desk.
-  When the machine can't be reached, its whole office is dark and its board
-  says OFFLINE.
+  When the machine can't be reached, everyone leaves, its whole office is dark
+  and its board says OFFLINE.
 - While another computer's Herdr is connected to this one (someone controls
   this computer from theirs), a security camera hangs high in the corner of
   each of this office's rooms, its red light blinking. Nobody connected, no
