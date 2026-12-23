@@ -661,7 +661,10 @@ export default class OfficeRooms extends View {
       const machine = machineOf.get(a.space) ?? null;
       return { key: `${machine ?? ""}\n${p.cwd}`, cwd: p.cwd, machine, branch: p.branch };
     };
-    const room = (s, here) => ({ space: s, agents: here, terms: termsBySpace.get(s.id) ?? [], lamps: here.map((a) => Boolean(repo(a))), color: spaceColor(s) });
+    // A rack too for each command an agent has running in the background (claude.js).
+    const commands = (here) => here.flatMap((a) => (a.commands ?? []).map((c, i) => (
+      { address: `${a.address}/${c.id ?? i}`, pane: a.pane, tab: a.tab, space: a.space, task: c.title })));
+    const room = (s, here) => ({ space: s, agents: here, terms: [...(termsBySpace.get(s.id) ?? []), ...commands(here)], lamps: here.map((a) => Boolean(repo(a))), color: spaceColor(s) });
     const rooms = [], free = [], machines = new Map();
     for (const s of all) {
       const here = bySpace.get(s.id);
@@ -1329,11 +1332,11 @@ export default class OfficeRooms extends View {
       const x0 = r.x + r.w - 6 - RACK_W * n;
       const [rw, rh] = SIZE.rack;
       r.terms.slice(0, n).forEach((t, k) => {
-        const busy = t.program && !t.program.shell;
+        const busy = t.task || (t.program && !t.program.shell);
         const x = x0 + k * RACK_W + 1;
         const what = t.program?.name ?? "shell";
         out.push(this.box(x, 47 - rh, rw, rh).id(`rack-${t.address}`)
-          .tooltip(busy ? `${r.space.name} · running ${what}` : `${r.space.name} · ${what}, waiting for a command`)
+          .tooltip(t.task ? `${r.space.name} · in the background: ${t.task}` : busy ? `${r.space.name} · running ${what}` : `${r.space.name} · ${what}, waiting for a command`)
           .when(Boolean(t.tab), (el) => el.cursor_pointer().on_click(() => openTab(t)))
           .child(image(this.pic(busy ? "rack-busy" : "rack")).size_full()));
       });
@@ -1342,7 +1345,7 @@ export default class OfficeRooms extends View {
         out.push(this.box(x0 + (n - 1) * RACK_W, 47 - rh - 7, RACK_W, 6).flex().items_center().justify_center().child(
           div().px(S).h(6 * S).flex().items_center().bg("#ffffff").border_1().border_color(OUTLINE).rounded(2 * S)
             .text_size(Math.max(9, textSize - 2)).font_bold().text_color("#2b2020").whitespace_nowrap()
-            .tooltip(r.terms.slice(n).map((t) => t.program?.name ?? "shell").join(", ")).child(`+${more}`)));
+            .tooltip(r.terms.slice(n).map((t) => t.task ?? t.program?.name ?? "shell").join(", ")).child(`+${more}`)));
       }
       return out;
     };

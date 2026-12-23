@@ -74,7 +74,8 @@ It follows your sun, your weather and the calendar:
   racks at the end of their space's room: only the power lights on while the
   shell waits for a command, blinking green and amber while something runs.
   Hover one for what runs; click it to open its tab. A room shows three; more
-  get a "+N". A space with only such terminals stays a free room.
+  get a "+N". A space with only such terminals stays a free room. A command that
+  Claude Code runs in the background is a rack too, blinking; click it for its agent.
 - A small lamp on the floor right of each desk shows the git status of the
   agent's folder, when it's a repository: green when clean, amber with changes
   not committed, blue with commits to push or pull, blinking red with merge
@@ -156,12 +157,14 @@ to 5 seconds until that is known. On another machine, an agent that is done stay
 its desk with its error until you've looked. A demo agent that is idle or done can
 have an `error`: `limit` or `error`.
 
-Claude Code's subagents, workflows and background commands get screens the same
-way, on this machine and on others. Claude can't be asked for them: the hook of
+Claude Code's subagents and workflows get screens the same way, on this machine
+and on others; its background commands get server racks. Claude can't be asked for
+them: the hook of
 [Spaces with their agents](../spaces-agents/README.md#claude-codes-subagents)
-labels Claude's terminal with each, and the office reads those labels. A
-background command shows once Claude's turn has ended. An agent whose turn ended
-stays at its desk while a subagent of its own still works.
+labels Claude's terminal with each, and the office reads those labels. Claude tells
+of its background commands only when its turn ends or a subagent stops, so a rack
+comes, and goes, no sooner than that. An agent whose turn ended stays at its desk
+while a subagent of its own still works.
 
 The git lamp runs `git --no-optional-locks status --porcelain=v2 --branch` in
 each agent's folder every 15 seconds (on that agent's machine, through Herdr,
@@ -181,7 +184,7 @@ What is needed:
 |---|---|
 | The office | Herdr 0.1.21 or newer, and [a layout that shows it](#setup) |
 | OpenCode's subagents, errors and model outfits | [Spaces with their agents](../spaces-agents/README.md) in the layout; without it, OpenCode agents have no screens for subagents and plain clothes, and just leave when their model gives an error |
-| Claude Code's subagents and background commands | That mod's [five hooks in Claude's settings](../spaces-agents/README.md#claude-codes-subagents), on each machine Claude runs on; without them these screens never appear, and nothing says so |
+| Claude Code's subagents and background commands | That mod's [five hooks in Claude's settings](../spaces-agents/README.md#claude-codes-subagents), on each machine Claude runs on; without them these screens and racks never appear, and nothing says so |
 
 Only the first row is a must. From the root of the checkout, run the commands for
 your OS. They stop if the mod is already installed.

@@ -15,9 +15,14 @@ test("lists subagents before commands, and skips what it can't read", () => {
 
 test("an agent whose turn ended waits at its desk for a subagent, not for a server", () => {
   const waits = withTasks(claude, both);
-  assert.deepEqual([waits.status, waits.waiting, waits.task, waits.subagents.length], ["working", true, "Find it", 2]);
+  assert.deepEqual([waits.status, waits.waiting, waits.task, waits.subagents.length], ["working", true, "Find it", 1]);
   const free = withTasks(claude, shell);
-  assert.deepEqual([free.status, free.waiting, free.subagents.length], ["idle", undefined, 1]);
+  assert.deepEqual([free.status, free.waiting, free.subagents.length], ["idle", undefined, 0]);
+});
+
+test("subagents and commands are kept apart: screens and racks", () => {
+  const a = withTasks({ ...claude, status: "working" }, both);
+  assert.deepEqual([a.subagents.map((t) => t.title), a.commands.map((t) => t.title)], [["Find it"], ["Dev server"]]);
 });
 
 test("an agent that needs you or is in its turn keeps its state", () => {

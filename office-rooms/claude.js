@@ -20,13 +20,14 @@ export function claudeTasks(labels) {
   return tasks.sort((a, b) => Number(b.work) - Number(a.work) || a.id.localeCompare(b.id));
 }
 
-// An agent with its tasks as "subagents" (a screen each on its desk). One whose turn
-// ended while work of its own goes on is still at its desk, waiting on it.
+// An agent with its tasks: "subagents" (a screen each on its desk) and "commands" (a
+// server rack each in its room). One whose turn ended while work of its own goes on is
+// still at its desk, waiting on it.
 export function withTasks(a, labels) {
   if (a.app !== "claude-code" && a.program?.key !== "claude") return a;
-  const subagents = claudeTasks(labels);
-  if (!subagents.length) return a;
-  const work = subagents.find((t) => t.work);
-  return work && (a.status === "done" || a.status === "idle")
-    ? { ...a, subagents, status: "working", waiting: true, task: work.title } : { ...a, subagents };
+  const tasks = claudeTasks(labels);
+  if (!tasks.length) return a;
+  const subagents = tasks.filter((t) => t.work), commands = tasks.filter((t) => !t.work);
+  return subagents.length && (a.status === "done" || a.status === "idle")
+    ? { ...a, subagents, commands, status: "working", waiting: true, task: subagents[0].title } : { ...a, subagents, commands };
 }
