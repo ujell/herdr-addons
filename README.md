@@ -10,6 +10,7 @@ Mods for using Herdr with OpenCode V2, plus a Gitea issue browser and a pixel-ar
 | [Where was I?](where-was-i/README.md) | Under the spaces, the last agent of every project, also after a restart: continue it, leave a note, or put it away. |
 | [Quick answer](quick-answer/README.md) | A line at the bottom for each agent that needs you, from every space; click it to answer in its terminal without leaving yours. |
 | [Tab shortcuts](tab-shortcuts/README.md) | The tab bar with shortcuts after the last tab, for a terminal and each installed agent. |
+| [Files with git](files-git/README.md) | The Files panel with what is new, changed or deleted in every repository of the folder, each file’s changes, and formatted Markdown. |
 | [Gitea issues](gitea/README.md) | Tab-bar button and read-only dialog for the open issues of the current space’s Gitea repository. |
 | [Office rooms](office-rooms/README.md) | Pixel-art strip with a room per space and a desk per agent; idle agents walk to a waiting room, and clothes show the model. |
 | [Remote clients](remote-clients/README.md) | Shows on a computer when Herdr on another one is connected to it over SSH, and from where. |
@@ -71,6 +72,16 @@ needs you, there is nothing to see.
 A terminal and every agent you have installed, right after your last tab.
 
 [More about Tab shortcuts](tab-shortcuts/README.md)
+
+## See what changed, right in your files
+
+![A file tree with two repositories and their changed files, a Markdown file shown formatted, and a file with its added and removed lines](docs/files-git.png)
+
+New files are green, changed ones yellow, deleted ones red, also when the folder holds
+several repositories. Click a file to see what changed in it, or to read its Markdown
+nicely formatted.
+
+[More about Files with git](files-git/README.md)
 
 ## Set it all up in one place
 

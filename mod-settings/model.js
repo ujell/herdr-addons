@@ -6,6 +6,7 @@ export const MODS = [
   { id: "where-was-i", title: "Where was I?", about: "The last agent of every project in the sidebar, to pick up where you left off." },
   { id: "quick-answer", title: "Quick answer", about: "A line at the bottom for each agent that needs you; answer it without leaving your space." },
   { id: "tab-shortcuts", title: "Tab shortcuts", about: "The tab bar with shortcuts after the last tab, for a terminal and each installed agent." },
+  { id: "files-git", title: "Files with git", about: "The Files panel with what's new, changed or deleted, and Markdown you can read." },
   { id: "office-rooms", title: "Office rooms", about: "A pixel-art office with a room per space and a desk per agent." },
   { id: "gitea", title: "Gitea issues", about: "A button for the open issues of the current space's repository." },
   { id: "mod-updates", title: "Mod updates", about: "Says when the installed mods are older than the ones on the git server." },
@@ -29,7 +30,17 @@ const TAB_BARS = ["tabs", "tab-shortcuts", "sheet-tabs", "terminals-bar"];
 export const REPLACES = {
   "spaces-agents": { mod: "spaces", what: "Spaces panel" },
   "tab-shortcuts": { mod: "tabs", what: "tab bar" },
+  "files-git": { mod: "files", what: "Files panel" },
 };
+
+// The panels with a button in the tab bar (Herdr's shared "workspace.panels", where nothing
+// means all of them), with Files among them or not.
+export const hasFilesButton = (panels) => !Array.isArray(panels) || panels.includes("files");
+export function withFilesButton(panels, on) {
+  const now = Array.isArray(panels) ? panels : ["files", "changes"];
+  if (now.includes("files") === on) return now;
+  return on ? ["files", ...now] : now.filter((p) => p !== "files");
+}
 
 // ---- Layout trees ---------------------------------------------------------------------------
 

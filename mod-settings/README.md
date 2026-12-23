@@ -12,6 +12,7 @@ shows which ones are ready and which still need something.
 | **Where was I?** | Whether it shows under the spaces; how many days it goes back. |
 | **Quick answer** | Whether it shows; the height of the terminal it opens. |
 | **Tab shortcuts** | Whether it takes the place of the tab bar. |
+| **Files with git** | Whether it takes the place of the Files panel; the Files button in the tab bar; whether Markdown opens formatted or as source. |
 | **Office rooms** | Whether it shows; location, light, weather, outfits for models, and the decorations: seasons, extras and each festive day. Click a day's name to see it now. |
 | **Gitea issues** | Whether it shows; the Gitea hosts and the token. |
 | **Mod updates** | Whether it shows; the folder of your checkout. |
@@ -35,6 +36,8 @@ Like Herdr's own Settings, it saves each change at once:
   place are remembered. Before its first change after opening, the panel saves
   the layout as `<name>.json.bak-mod-settings`. Herdr's own layouts can't be
   changed, so there the panel offers to make your own copy.
+- **The Files button:** `workspace.panels` in Herdr's `shared.json`, as Herdr's own
+  welcome page does. Turning on Files with git turns the button on too.
 - **Shortcuts:** `keys.json`. A key that already does something else is refused.
 - **The Gitea token:** the `GITEA_TOKEN` line of `~/.config/mcp-secrets.env`;
   other lines stay as they are. On macOS and Linux the file is made readable

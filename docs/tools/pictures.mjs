@@ -37,13 +37,13 @@ const VAL = { w: "width", h: "height", bg: "background", opacity: "opacity", tex
   mt: "margin-top", mb: "margin-bottom", ml: "margin-left", mr: "margin-right", gap: "gap", min_w: "min-width", max_w: "max-width", min_h: "min-height", max_h: "max-height",
   line_height: "line-height", left: "left", right: "right", top: "top", bottom: "bottom", flex_grow: "flex-grow", flex_basis: "flex-basis", font_family: "font-family" };
 const FLAG = { absolute: "position:absolute", relative: "position:relative", inset_0: "inset:0", flex: "display:flex", flex_col: "flex-direction:column", flex_wrap: "flex-wrap:wrap", flex_none: "flex:none",
-  flex_1: "flex:1 1 0", flex_auto: "flex:1 1 auto", flex_initial: "flex:0 1 auto", items_center: "align-items:center", items_start: "align-items:flex-start", items_end: "align-items:flex-end", items_stretch: "align-items:stretch", text_center: "text-align:center",
+  flex_1: "flex:1 1 0", flex_auto: "flex:1 1 auto", flex_initial: "flex:0 1 auto", items_center: "align-items:center", items_start: "align-items:flex-start", items_end: "align-items:flex-end", items_stretch: "align-items:stretch", text_center: "text-align:center", text_right: "text-align:right",
   justify_center: "justify-content:center", justify_end: "justify-content:flex-end", justify_between: "justify-content:space-between", self_start: "align-self:flex-start",
   size_full: "width:100%;height:100%", w_full: "width:100%", h_full: "height:100%", min_h_full: "min-height:100%", max_w_full: "max-width:100%",
   overflow_hidden: "overflow:hidden", overflow_y_scroll: "overflow:hidden", overflow_scroll: "overflow:hidden", overflow_y_scrollbar: "overflow:hidden", overflow_x_scrollbar: "overflow:hidden",
   truncate: "overflow:hidden;text-overflow:ellipsis;white-space:nowrap", font_semibold: "font-weight:600", font_bold: "font-weight:700", font_medium: "font-weight:500", whitespace_nowrap: "white-space:nowrap",
   rounded_full: "border-radius:999px", border_1: "border-width:1px", border_2: "border-width:2px", border_l_1: "border-left-width:1px", border_r_1: "border-right-width:1px", border_dashed: "border-style:dashed" };
-const QUIET = /^(on_|track_|cursor_|hover$|active$|tooltip$|mode$|spin$|id$|block_mouse|disabled$|transition$)/;
+const QUIET = /^(on_|track_|cursor_|hover$|active$|tooltip$|mode$|spin$|id$|block_mouse|disabled$|transition$|viewport_from_layout$)/;
 function el(first = "", kind = "div", src = "") {
   const s = [first], kids = [];
   const e = new Proxy({}, { get(_, k) {
@@ -75,16 +75,24 @@ class State {
 }
 const colorJson = (text) => esc(text).replace(/("(?:[^"\\]|\\.)*")(\s*:)?|\b(true|false|null)\b|(-?\b\d+\b)/g, (m, str, colon, word, num) =>
   str ? (colon ? `${str}${colon}` : `<span style="color:${T.ansi2}">${str}</span>`) : `<span style="color:${word ? T.ansi6 : T.ansi1}">${m}</span>`);
+// Enough Markdown for a picture: headings, lists, quotes, bold, code and links.
+const markdown = (text) => esc(text).replace(/```\w*\n([\s\S]*?)```/g, (_m, code) => `<pre style="margin:0 0 10px;padding:9px 12px;border-radius:7px;background:${T.raised};font:12px/1.5 'Geist Mono'">${code.trim()}</pre>`)
+  .replace(/^(#+) (.*)$/gm, (_m, h, title) => `<div style="font-weight:600;font-size:${23 - 4 * h.length}px;margin:${h.length > 1 ? 12 : 0}px 0 6px">${title}</div>`)
+  .replace(/^- (.*)$/gm, `<div style="padding-left:14px;text-indent:-10px">• $1</div>`).replace(/^(?=[^<\n])(.+)$/gm, (line) => (/^[\w*`[]/.test(line) ? `<div style="margin-bottom:8px">${line}</div>` : line))
+  .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`\n]+)`/g, `<span style="font:12px 'Geist Mono';background:${T.raised};border-radius:4px;padding:1px 4px">$1</span>`)
+  .replace(/\[(.+?)\]\(.+?\)/g, `<span style="color:${T.accent}">$1</span>`);
 H.kit = { View: class {}, div: () => el(), svg: (s) => el("", "svg", s), image: (s) => el("", "img", s) };
 H.base = { v_flex: () => el("display:flex;flex-direction:column"), h_flex: () => el("display:flex;align-items:center"), Scrollbar: { vertical: () => el("display:none") },
   ScrollHandle: { new: () => ({ scroll_to_item() {} }) }, InputState: { new: (o) => new State(o) }, EditorState: { new: (o) => new State(o) },
   Input: { new: (st) => el("display:flex;align-items:center;overflow:hidden;white-space:nowrap").child(st.v ? el().child(st.v) : el(`color:${T.dim}`).child(st.o.placeholder ?? "")) },
+  TextView: { markdown: (_id, text) => { const view = { html: () => `<div>${markdown(text)}</div>`, selectable: () => view, on_link_click: () => view }; return view; } },
+  v_virtual_list: (_id, count, _height, _key, rows) => el("display:flex;flex-direction:column").children(rows({ start: 0, end: count })),
   Editor: { new: (st) => ({ size_full() { return this; }, html: () => `<div style="font:12.5px/1.5 'Geist Mono';white-space:pre-wrap;padding:2px 4px;color:${T.foreground}">${colorJson(st.v)}</div>` }) } };
 const no = async () => ({ code: 1, stdout: "", stderr: "" });
 H.herdr = { theme: () => T, checking: () => false, props: () => H.props, shared: (k) => H.shared[k], setShared: (k, v) => { H.shared[k] = v; }, layout: () => H.layout, layoutOptions: () => ({}),
   home: () => "/home/alice", appHome: () => "/app", settings: () => ({ zoom: 1 }), window: () => ({ active: true, visible: true, platform: "macos", titlebar: "native" }),
   spaces: () => H.spaces, panes: () => H.panes, agents: () => H.agents, terminals: () => H.terminals, machines: () => H.machines ?? [], focused: () => null, knownAgents: async () => H.known,
-  readTextFile: async (p) => H.files[p] ?? null, writeTextFile: no, exec: (c, a) => H.exec?.(c, a) ?? no(), hc: (a) => H.hc?.(a) ?? no(),
+  readTextFile: async (p) => H.files[p] ?? null, writeTextFile: no, exec: (c, a, o) => H.exec?.(c, a, o) ?? no(), hc: (a) => H.hc?.(a) ?? no(),
   run() {}, openOverlay() {}, closeOverlay() {}, notify() {}, pickFolder: no, nextCommand: () => new Promise(() => {}), watchFolder: () => Object.assign(new Promise(() => {}), { cancel() {} }) };
 const stub = (o, n) => Object.keys(o).map((k) => `export const ${k} = H.${n}.${k};`).join("");
 registerHooks({
@@ -198,6 +206,39 @@ const SCENES = {
     const v = await start("tab-shortcuts");
     return page(frame(v.render(cx).html(), 1080, 44), 1080, 44);
   },
+  async "files-git"() {
+    const root = "/home/alice/shop";
+    H.spaces = [{ id: "s1", name: "shop", folder: root, active: true }];
+    H.herdr.settings = () => ({ zoom: 1, font_size: 12, font_family: "Geist Mono" });
+    const folders = { "": "dapi dstorefront fREADME.md fcompose.yaml", "/storefront": "ddocs dsrc fREADME.md fpackage.json", "/storefront/src": "dcart fsearch.js findex.js", "/storefront/docs": "fsearch.md" };
+    const branch = (name, ahead, behind) => `# branch.oid 1\0# branch.head ${name}\0# branch.ab +${ahead} -${behind}\0`;
+    const line = (xy, path) => `1 ${xy} N... 1 1 1 1 1 ${path}\0`;
+    const status = { "/api": branch("main", 0, 1) + line(".M", "queue.js"),
+      "/storefront": branch("faster-search", 2, 0) + line(".M", "README.md") + "? docs/search.md\0" + line(".M", "src/search.js") + line(".D", "src/old-search.js") };
+    const diff = ["@@ -8,7 +8,9 @@ export function search(text) {", "   const words = split(text);", "-  const all = loadProducts();", "-  return all.filter((p) => matches(p, words));", "+  const found = index.find(words);",
+      "+  // Exact names first.", "+  found.sort(byName(text));", "+  return found.slice(0, 50);", " }", " ", " export function suggest(text) {"].join("\n").replace(/(?<=^.) +/gm, (s) => "\u00a0".repeat(s.length)); // a page drops spaces
+    H.exec = async (c, a, o) => {
+      const ok = (stdout) => ({ code: 0, stdout, stderr: "" });
+      if (c === "sh") return ok(a[1].startsWith("case") ? "api\0storefront\0" : (folders[a[3].slice(root.length)] ?? "").split(" ").filter(Boolean).map((x) => `${x}\0`).join(""));
+      const at = status[o.cwd.slice(root.length)];
+      if (!at) return { code: 128, stdout: "", stderr: "" };
+      if (a.includes("--numstat")) return ok("6\t1\tqueue.js\0" + "3\t1\tREADME.md\0" + "4\t2\tsrc/search.js\0" + "0\t38\tsrc/old-search.js\0");
+      return ok(a.includes("status") ? at : a.includes("rev-parse") ? "\n" : diff);
+    };
+    H.files[`${root}/storefront/docs/search.md`] = "# How search works\n\nEvery product name goes into an **index** when the shop starts, so a search never reads the whole catalogue.\n\n## Order\n\n- Exact names first\n- Then names that start with the text\n- Then everything else, see [`src/search.js`](../src/search.js)\n\n## Try it\n\n```sh\nnpm run search -- \"red shoes\"\n```\n";
+    H.files[`${root}/storefront/src/search.js`] = "x";
+    const v = await start("files-git");
+    v.folders = new Set(["storefront", "storefront/src", "storefront/docs"]);
+    v.refresh(cx);
+    await wait();
+    const shots = [v.render(cx).html()];
+    for (const [file, mode] of [["storefront/docs/search.md", "formatted"], ["storefront/src/search.js", "changes"]]) {
+      v.show(file, cx, mode);
+      await wait();
+      shots.push(v.render(cx).html());
+    }
+    return page(`<div style="display:flex;gap:16px">${shots.map((s, i) => frame(s, [330, 380, 420][i], 410)).join("")}</div>`, 1162, 410);
+  },
   async gitea() {
     H.files["/home/alice/.config/mcp-secrets.env"] = "";
     const v = await start("gitea", { role: "list", host: "gitea.example.com", owner: "team", repo: "storefront" });
@@ -225,9 +266,9 @@ const SCENES = {
   },
   ...Object.fromEntries([["mod-settings", "welcome"], ["mod-settings-office", "office-rooms"]].map(([name, tab]) => [name, async () => {
     const block = (mod, props) => ({ id: mod, type: "block", content: { mod, ...(props ? { props } : {}) } });
-    H.files = { "/app/layouts/main.json": JSON.stringify({ id: "root", type: "column", children: [block("tab-shortcuts"), block("spaces-agents"), block("where-was-i"), block("quick-answer"), block("gitea"), block("mod-updates", { repo: "~/herdr-addons" }),
+    H.files = { "/app/layouts/main.json": JSON.stringify({ id: "root", type: "column", children: [block("tab-shortcuts"), block("files-git"), block("spaces-agents"), block("where-was-i"), block("quick-answer"), block("gitea"), block("mod-updates", { repo: "~/herdr-addons" }),
       block("office-rooms", { location: { lat: 48.1, lon: 11.6 }, ...(tab === "welcome" ? {} : { decorationsOff: ["carnival"], decorationsShow: "halloween" }) })] }), "/app/keys.json": "{}", "/app/installed.json": "{}" };
-    for (const m of ["mod-settings", "spaces-agents", "where-was-i", "quick-answer", "tab-shortcuts", "office-rooms", "gitea", "mod-updates", "remote-clients", "opencode-config"]) H.files[`/app/mods/${m}/mod.json`] = "{}";
+    for (const m of ["mod-settings", "spaces-agents", "where-was-i", "quick-answer", "tab-shortcuts", "files-git", "office-rooms", "gitea", "mod-updates", "remote-clients", "opencode-config"]) H.files[`/app/mods/${m}/mod.json`] = "{}";
     for (const f of ["assets.js", "calendar.js"]) H.files[`/app/mods/office-rooms/${f}`] = readFileSync(join(REPO, "office-rooms", f), "utf8");
     const v = await start("mod-settings", { page: tab });
     // The office's tab scrolled down to its festive days.

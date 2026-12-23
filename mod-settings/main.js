@@ -11,8 +11,8 @@ import {
   theme, window as app, writeTextFile,
 } from "herdr";
 import {
-  MODS, REPLACES, addMod, bindKey, blockOf, hasToken, keyOf, propsOf, readDecorations, readHost, readLocation, removeMod, setProps, statusOf,
-  switchOff, withToken,
+  MODS, REPLACES, addMod, bindKey, blockOf, hasFilesButton, hasToken, keyOf, propsOf, readDecorations, readHost, readLocation, removeMod, setProps,
+  statusOf, switchOff, withFilesButton, withToken,
 } from "./model.js";
 
 const WELCOMED = "mod-settings.welcomed", KEPT = "mod-settings.kept";
@@ -21,6 +21,7 @@ const SKIES = [[null, "Auto"], ["day", "Day"], ["dusk", "Dusk"], ["night", "Nigh
 const WEATHERS = [[null, "Auto"], ["clear", "Clear"], ["clouds", "Clouds"], ["rain", "Rain"], ["snow", "Snow"], ["fog", "Fog"], ["storm", "Storm"]];
 const HEIGHTS = [[200, "Small"], [null, "Medium"], [480, "Large"]]; // quick-answer's own is 320
 const BACK = [[3, "3 days"], [null, "A week"], [30, "A month"], ["forever", "Forever"]]; // where-was-i's own is 7
+const MARKDOWN = [[null, "Formatted"], ["source", "As source"]]; // files-git's own is formatted
 const GREETERS = ["claude", "gpt-sol", "deepseek-v4", "gemma", "scarf", "qwen4"];
 const TABS = [{ id: "welcome", title: "Welcome" }, ...MODS, { id: "shortcuts", title: "Shortcuts" }];
 const SHORTCUTS = [
@@ -158,11 +159,20 @@ export default class ModSettings extends View {
   setOn(mod, on, cx) {
     this.editLayout(mod, cx, (tree) => {
       const kept = { ...(shared(KEPT) ?? {}) };
-      if (on) return addMod(tree, mod, kept[mod]);
+      if (on) {
+        const error = addMod(tree, mod, kept[mod]);
+        // Without its button there would be no way to open it.
+        if (!error && mod === "files-git") this.setFilesButton(true);
+        return error;
+      }
       const taken = removeMod(tree, mod);
       if (taken) setShared(KEPT, { ...kept, [mod]: taken });
       return null;
     });
+  }
+
+  setFilesButton(on) {
+    setShared("workspace.panels", withFilesButton(shared("workspace.panels"), on));
   }
 
   setKey(shortcut, text, cx) {
@@ -522,6 +532,16 @@ export default class ModSettings extends View {
     ];
   }
 
+  filesGit(t, p) {
+    const button = hasFilesButton(shared("workspace.panels"));
+    return [this.group(t, "Panel", [
+      this.row(t, "Files button in the tab bar", "Opens and closes the panel.",
+        this.toggle(t, "fg-button", button, (_e, cx) => { this.setFilesButton(!button); cx.notify(); })),
+      this.row(t, "Markdown files open", "The other way is one click away in the file.",
+        this.segmented(t, "fg-markdown", MARKDOWN, p.markdown ?? null, (markdown, cx) => this.setProp("files-git", { markdown }, cx))),
+    ])];
+  }
+
   whereWasI(t, p) {
     return [this.group(t, "List", [
       this.row(t, "How far back", "Projects with a note stay longer.",
@@ -587,7 +607,7 @@ export default class ModSettings extends View {
     if (this.page === "shortcuts") parts = this.shortcuts(t);
     else {
       const p = propsOf(this.file?.tree, this.page);
-      const pages = { "where-was-i": () => this.whereWasI(t, p), "quick-answer": () => this.answer(t, p), gitea: () => this.gitea(t, p), "office-rooms": () => this.office(t, p), "mod-updates": () => this.updates(t), "remote-clients": () => this.remote(t, p), "opencode-config": () => this.opencode(t) };
+      const pages = { "files-git": () => this.filesGit(t, p), "where-was-i": () => this.whereWasI(t, p), "quick-answer": () => this.answer(t, p), gitea: () => this.gitea(t, p), "office-rooms": () => this.office(t, p), "mod-updates": () => this.updates(t), "remote-clients": () => this.remote(t, p), "opencode-config": () => this.opencode(t) };
       const usable = this.installed.has(this.page) && (this.page === "opencode-config" || blockOf(this.file?.tree, this.page));
       parts = [...this.head(t, this.page), ...(usable ? pages[this.page]?.() ?? [] : [])];
     }

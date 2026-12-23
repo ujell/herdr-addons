@@ -2,8 +2,8 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import {
-  addMod, bindKey, blockOf, hasToken, keyOf, pathTo, propsOf, readDecorations, readHost, readKey, readLocation, removeMod, setProps, statusOf,
-  switchOff, withToken,
+  addMod, bindKey, blockOf, hasFilesButton, hasToken, keyOf, pathTo, propsOf, readDecorations, readHost, readKey, readLocation, removeMod, setProps, statusOf,
+  switchOff, withFilesButton, withToken,
 } from "../model.js";
 import { EXTRAS, OCCASIONS } from "../../office-rooms/calendar.js";
 
@@ -49,6 +49,27 @@ test("tab shortcuts take the tab bar's place, and other mods still go by it", ()
   removeMod(tree, "tab-shortcuts");
   assert.deepEqual(tree, layout());
   assert.match(addMod({ id: "root", type: "block", content: { mod: "sheet-tabs" } }, "tab-shortcuts"), /no tab bar to replace/);
+});
+
+test("files with git take the Files panel's place, and keep its id for the tab bar's button", () => {
+  const files = { id: "files", type: "block", content: { mod: "files", props: { bare: true } } };
+  const panels = () => ({ id: "root", type: "stack", children: [structuredClone(files), { id: "changes", type: "block", content: { mod: "changes" } }] });
+  const tree = panels();
+  assert.equal(addMod(tree, "files-git"), null);
+  assert.deepEqual(at(tree, "files"), { ...files, content: { mod: "files-git", props: { bare: true } } });
+  setProps(tree, "files-git", { markdown: "source" });
+  assert.deepEqual(propsOf(tree, "files-git"), { bare: true, markdown: "source" });
+  setProps(tree, "files-git", { markdown: null });
+  assert.equal(removeMod(tree, "files-git"), null);
+  assert.deepEqual(tree, panels());
+  assert.match(addMod(layout(), "files-git"), /no Files panel to replace/);
+});
+
+test("the Files button comes and goes, and other panels stay", () => {
+  assert.deepEqual(withFilesButton(["changes", "search"], true), ["files", "changes", "search"]);
+  assert.deepEqual(withFilesButton(["files", "changes", "search"], false), ["changes", "search"]);
+  assert.deepEqual(withFilesButton(undefined, false), ["changes"]);
+  assert.deepEqual([undefined, ["changes"], ["files"]].map(hasFilesButton), [true, false, true]);
 });
 
 test("quick answer goes under the terminals, and takes its open terminal with it", () => {
