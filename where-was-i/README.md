@@ -3,6 +3,8 @@
 The last agent of every project, in the sidebar under your spaces. It is there
 while you work, and still there after you shut the computer down.
 
+<img src="../docs/where-was-i.png" width="372" alt="Projects under Today and Yesterday, each with its git branch, last conversation, how it left off, and a note on one of them">
+
 Projects are listed newest first, under **Today**, **Yesterday** and **Earlier**.
 A space is one project, with all the folders open in it; a folder without a space
 is one of its own. Each shows:

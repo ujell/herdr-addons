@@ -3,6 +3,8 @@
 One panel for setting up the mods of this repository, with a welcome page that
 shows which ones are ready and which still need something.
 
+![The welcome page: cheering characters above a card for each mod with its state](../docs/mod-settings.png)
+
 | Tab | What it changes |
 |---|---|
 | **Welcome** | Every mod with its state. Click one to go to its tab. |
@@ -16,6 +18,10 @@ shows which ones are ready and which still need something.
 | **Remote clients** | Whether it shows; names for addresses, and the line along its top. |
 | **OpenCode config** | Opens its dialog. |
 | **Shortcuts** | Keys for this panel, quick answer, the office and the OpenCode dialog. |
+
+Each of the office's festive days has its own switch, and can be looked at any time:
+
+![The festive days as a list of switches, with Halloween shown now](../docs/mod-settings-office.png)
 
 It sets up mods that are installed; it doesn't install or update them.
 

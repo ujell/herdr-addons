@@ -2,6 +2,8 @@
 
 Answer agents that wait for you without leaving the space you're in.
 
+![Two lines with waiting agents; one is open, with its terminal and a permission question beneath it](../docs/quick-answer.png)
+
 While nobody needs you, there is nothing to see. When an agent asks for
 something, a line appears under your terminals with its space, what it wants
 (permission, an answer, a login) and how long it has waited. Agents from every

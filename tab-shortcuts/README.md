@@ -1,8 +1,10 @@
 # Tab shortcuts
 
-Herdr's tab bar with shortcuts right after the last tab: **+ Terminal**, and one
-for each installed agent, such as **+ Claude Code** or **+ OpenCode**. A click
-opens it in a new tab of the current space.
+Your next agent is one click away. This is Herdr's tab bar with shortcuts right after
+the last tab: **+ Terminal**, and one for each installed agent, such as
+**+ Claude Code** or **+ OpenCode**. A click opens it in a new tab of the current space.
+
+![Two open tabs, followed by faded shortcuts for Terminal, Claude Code, Codex and OpenCode](../docs/tab-shortcuts.png)
 
 - They are faded, with a dashed outline and a **+**, so they don't look like open
   tabs.

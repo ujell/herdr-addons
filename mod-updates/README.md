@@ -1,5 +1,7 @@
 # Mod updates
 
+<img src="../docs/mod-updates.png" width="600" alt="2 mod updates, and its tooltip naming the mods and the commit to pull">
+
 A short text in the window, such as **2 mod updates**, when the mods installed
 in Herdr are older than the ones on the git server. It only tells you: you
 update when you want to.

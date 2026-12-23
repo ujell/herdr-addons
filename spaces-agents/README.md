@@ -1,7 +1,10 @@
 # Spaces with their agents
 
-This is a workspace copy of Herdr's Spaces panel that lists each space's agents
-beneath it, so spaces and agents read as one list instead of two panels.
+Who is working, who is done, and who needs you: a copy of Herdr's Spaces panel that
+lists each space's agents beneath it, so spaces and agents read as one list instead of
+two panels.
+
+<img src="../docs/spaces-agents.png" width="372" alt="Projects with their agents, sub-agents and state; two agents need you, and one space shows its past conversations">
 
 Everything the Spaces panel does stays: colored avatars, worktrees under their
 checkout, a header per machine, branch and ahead/behind, the right-click menu,
@@ -24,6 +27,8 @@ Under each space, the panel adds:
   prompts or interrupting the subagent unless you intend to. While it's open,
   the tab shows as the subagent, not as an agent of its own. OpenCode agents
   get a badge with their model too.
+
+## How it finds OpenCode's subagents
 
 While an OpenCode terminal is open and the Herdr
 window is in front, the mod asks the local OpenCode V2 service (`opencode api`)

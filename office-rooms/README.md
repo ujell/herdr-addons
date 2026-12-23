@@ -1,7 +1,19 @@
 # Office rooms
 
-A pixel-art strip for a Herdr layout where every space with agents is a room in
-the space's color, with a desk per agent.
+Your agents have an office. This pixel-art strip for a Herdr layout gives every space
+with agents a room in the space's color, with a desk per agent, so one look tells you
+who works, who waits for you and who is on the sofa.
+
+![Two rooms with agents at their desks, two more chatting on a sofa, and a garden with blossoming trees](../docs/office-rooms.png)
+
+It follows your sun, your weather and the calendar:
+
+![The office on a summer night, the lamps on and the garden dark](../docs/office-rooms-night.png)
+![The office on Halloween, with pumpkins, bats and cobwebs](../docs/office-halloween.png)
+
+## What you see
+
+### The agents
 
 - Working agents sit at their desk, and their laptop blinks.
 - Agents that are only waiting on a shell command lean back with their hands
@@ -30,6 +42,9 @@ the space's color, with a desk per agent.
   out through it and fades. On another machine they use that office's door.
   A new room, desk, station or bin fades in. (What's there when the office
   opens is just there.)
+
+### The building and the garden
+
 - Spaces without agents are free rooms behind a door in a hall between the
   rooms and the waiting room; a dot-matrix board over it shows how many.
   Click the door for a key to each.
@@ -44,6 +59,9 @@ the space's color, with a desk per agent.
   room (once this garden has room for the doghouse), smaller gardens with
   trees, flowers and a lamp go between their offices too, each behind a brick
   wall.
+
+### Racks, lamps and the bin
+
 - Terminals that aren't agents (a shell, a dev server, an editor) are server
   racks at the end of their space's room: only the power lights on while the
   shell waits for a command, blinking green and amber while something runs.
@@ -59,6 +77,9 @@ the space's color, with a desk per agent.
   through the hall's door, empties it and leaves with the bag. When the pane
   is short of room, the bin's corner goes first. (The count is kept in the
   shared `office-rooms.waste` key, so every window shows the same bin.)
+
+### Other computers
+
 - Behind a brick wall where this office ends, each other Herdr machine has an
   office of its own, each in a different style (floor, desks, screens, walls):
   the machine's name on a wooden sign hanging on chains at the top middle, a
@@ -75,6 +96,9 @@ the space's color, with a desk per agent.
   [remote-clients](../remote-clients/README.md) mod sees the connections: it
   has to be in a layout on this computer too (it shares the shared
   `remote.clients` key).
+
+### Day, weather and seasons
+
 - With a location set, the office follows the sun and the weather: at dusk the
   windows show a sunset, at night stars, and the lamps come on; clouds, rain,
   snow, fog or a storm show in the windows and the garden, and on a clear day
@@ -83,9 +107,13 @@ the space's color, with a desk per agent.
 - The garden follows the seasons, and the office is decorated on festive days
   (see [Seasons and festive days](#seasons-and-festive-days)).
 
+### Hover and click
+
 Hover a person for their space, title and status; click them or their desk to
 open their tab. Click a room's nameplate, or a key behind the door, to show
 that space.
+
+### Clothes and desks
 
 An agent's clothes show its model: Claude Code agents wear a terracotta hoodie;
 OpenCode agents wear their model's outfit (Qwen, DeepSeek, Gemma, Llama,
@@ -208,6 +236,10 @@ online).
 ```
 
 ### Seasons and festive days
+
+![Christmas in the snow, with a tree, string lights and a snowman](../docs/office-christmas.png)
+![Cherry blossom at dusk, with lanterns and a picnic](../docs/office-cherry-blossom.png)
+![Midsummer, with a maypole and flower wreaths](../docs/office-midsummer.png)
 
 All of it is on until you turn it off, each by itself, in the
 [settings panel](../mod-settings/README.md) or with the props below.

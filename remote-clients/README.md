@@ -1,5 +1,9 @@
 # Remote clients
 
+Is someone else connected to this computer?
+
+<img src="../docs/remote-clients.png" width="480" alt="1 connected, and its tooltip with the computer's name, address and time">
+
 A small indicator for a computer you reach from Herdr on another one: a dot and
 **1 connected** while another computer's Herdr is connected to this one over
 SSH. Hover it for the address and the time the connection started. It is empty

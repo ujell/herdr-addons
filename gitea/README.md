@@ -1,5 +1,9 @@
 # Gitea issues — Herdr mod
 
+Read an issue and hand it to your agent without opening a browser.
+
+![A list of open issues with labels, and one issue opened with its comments](../docs/gitea.png)
+
 A **Gitea** button for the tab bar and a read-only dialog listing the open
 issues of the current space's Gitea repository. The button reads the current
 space's `git remote -v`; when one remote is on a Gitea host you configured, the dialog lists

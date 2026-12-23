@@ -3,6 +3,8 @@
 A Herdr dialog for editing OpenCode V2 providers, models, permissions, and
 agents. It runs directly in Herdr; there is no build step or npm installation.
 
+![Providers on the left, one provider's settings and models on the right](../docs/opencode-config.png)
+
 ## Install
 
 Use Herdr 0.1.21 or newer and OpenCode V2. From the root of the checkout, run
