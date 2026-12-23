@@ -173,8 +173,9 @@ find the file (or `node`), though it keeps working. Limits:
 
 - While Claude is in its turn, a new subagent shows its type ("Explore"); its
   description and any background commands follow when the turn ends.
-- A task that ends without Claude saying so stays listed until Claude's next
-  turn ends.
+- A task that ends without Claude saying so stays listed until one of its
+  subagents stops or Claude's next turn ends. A row that got lost comes back then
+  too.
 
 The settings panel doesn't set this up: it would have to edit Claude's settings.
 

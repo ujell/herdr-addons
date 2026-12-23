@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const PREFIX = "claude.task.";
 const TITLE = 80; // characters of a title kept in a label
+const OVER = new Set(["completed", "failed", "killed", "stopped", "cancelled"]); // statuses of tasks that ended
 const safe = (id) => String(id ?? "").replace(/[^A-Za-z0-9_-]/g, "");
 
 // The changes ("key=value", "key=" removes) an event makes to a terminal's labels.
@@ -24,18 +25,24 @@ export function changes(event, labels) {
   const mine = all.filter((k) => k.startsWith(own));
   let next = [];
   let gone = [];
+  // The whole truth: everything still running, but for `ended`. Claude leaves the list
+  // out when it can't tell, which doesn't mean that nothing runs.
+  const sync = (ended) => {
+    if (!Array.isArray(event.background_tasks)) return false;
+    next = event.background_tasks.filter((b) => !OVER.has(b.status) && b.id !== ended)
+      .map((b) => set(b.id, String(b.type || "task"), b.description || b.name || b.agent_type));
+    gone = mine;
+    return true;
+  };
   switch (event.hook_event_name) {
     // Its type, until the turn's end tells its description.
     case "SubagentStart": next = [set(event.agent_id, "subagent", event.agent_type)]; break;
-    case "SubagentStop": gone = [key(event.agent_id)]; break;
-    // The whole truth: everything still running after the turn.
-    case "Stop":
-      next = (event.background_tasks ?? []).filter((b) => b.status === "running")
-        .map((b) => set(b.id, String(b.type || "task"), b.description || b.name || b.agent_type));
-      gone = mine;
-      break;
-    // A session that crashed here left its labels behind.
-    case "SessionStart": gone = all; break;
+    // Claude still lists the stopping one. The others' labels come back if they got lost.
+    case "SubagentStop": if (!sync(event.agent_id)) gone = [key(event.agent_id)]; break;
+    case "Stop": sync(); break;
+    // A session that crashed here left its labels behind. After a compaction it's the
+    // same session, with its subagents still running.
+    case "SessionStart": if (event.source !== "compact") gone = all; break;
     case "SessionEnd": gone = mine; break;
   }
   const wanted = new Map(next);

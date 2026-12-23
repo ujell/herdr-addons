@@ -24,7 +24,21 @@ test("the end of a turn leaves exactly what still runs, with its description", (
     { id: "b2", type: "shell", status: "completed", description: "Build" },
   ];
   assert.deepEqual(changes(event("Stop", { background_tasks }), labels), [`${key("a2")}=`, `${key("a1")}=${label("subagent", "Find the = tests")}`]);
-  assert.deepEqual(changes(event("Stop"), { [key("a1")]: "{}" }), [`${key("a1")}=`]);
+  assert.deepEqual(changes(event("Stop", { background_tasks: [] }), { [key("a1")]: "{}" }), [`${key("a1")}=`]);
+  // Claude couldn't tell what runs.
+  assert.deepEqual(changes(event("Stop"), { [key("a1")]: "{}" }), []);
+});
+
+test("a subagent that stops brings back the lost labels of the others", () => {
+  const background_tasks = [
+    { id: "a1", type: "subagent", status: "running", description: "Find it" },
+    { id: "a2", type: "subagent", status: "pending", description: "Fix it" },
+  ];
+  assert.deepEqual(changes(event("SubagentStop", { agent_id: "a1", background_tasks }), {}), [`${key("a2")}=${label("subagent", "Fix it")}`]);
+});
+
+test("a compaction keeps the labels: the subagents still run", () => {
+  assert.deepEqual(changes(event("SessionStart", { source: "compact" }), { [key("a1")]: "{}" }), []);
 });
 
 test("a new session clears leftovers; an ending one only its own", () => {
