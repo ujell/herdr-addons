@@ -9,6 +9,7 @@ shows which ones are ready and which still need something.
 | **Spaces & agents** | Whether it takes the place of the Spaces panel. |
 | **Where was I?** | Whether it shows under the spaces; how many days it goes back. |
 | **Quick answer** | Whether it shows; the height of the terminal it opens. |
+| **Tab shortcuts** | Whether it takes the place of the tab bar. |
 | **Office rooms** | Whether it shows; location, light, weather, and outfits for models. |
 | **Gitea issues** | Whether it shows; the Gitea hosts and the token. |
 | **Mod updates** | Whether it shows; the folder of your checkout. |

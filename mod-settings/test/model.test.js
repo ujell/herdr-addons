@@ -33,6 +33,19 @@ test("adds each mod where it belongs", () => {
   assert.deepEqual(propsOf(tree, "remote-clients"), { border: true });
 });
 
+test("tab shortcuts take the tab bar's place, and other mods still go by it", () => {
+  const tree = layout();
+  assert.equal(addMod(tree, "tab-shortcuts"), null);
+  assert.deepEqual(at(tree, "tabs"), { ...at(layout(), "tabs"), content: { mod: "tab-shortcuts" } });
+  assert.equal(statusOf("tab-shortcuts", { installed: new Set(["tab-shortcuts"]), tree, token: false }).state, "ready");
+  assert.equal(addMod(tree, "gitea"), null);
+  assert.deepEqual(ids(at(tree, "tabs-row")), ["tabs", "gitea-toggle"]);
+  removeMod(tree, "gitea");
+  removeMod(tree, "tab-shortcuts");
+  assert.deepEqual(tree, layout());
+  assert.match(addMod({ id: "root", type: "block", content: { mod: "sheet-tabs" } }, "tab-shortcuts"), /no tab bar to replace/);
+});
+
 test("quick answer goes under the terminals, and takes its open terminal with it", () => {
   const tree = layout();
   assert.equal(addMod(tree, "quick-answer"), null);

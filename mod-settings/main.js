@@ -11,7 +11,7 @@ import {
   theme, window as app, writeTextFile,
 } from "herdr";
 import {
-  MODS, addMod, bindKey, blockOf, hasToken, keyOf, propsOf, readHost, readLocation, removeMod, setProps, statusOf, withToken,
+  MODS, REPLACES, addMod, bindKey, blockOf, hasToken, keyOf, propsOf, readHost, readLocation, removeMod, setProps, statusOf, withToken,
 } from "./model.js";
 
 const WELCOMED = "mod-settings.welcomed", KEPT = "mod-settings.kept";
@@ -439,7 +439,7 @@ export default class ModSettings extends View {
       missing
         ? this.group(t, "Install", [this.row(t, "Not installed", `Copy the ${mod} folder of the repository into Herdr's mods folder; its README has the commands.`, null)])
         : mod !== "opencode-config" && this.group(t, "Layout", [
-          this.row(t, `Show in “${this.file?.name}”`, mod === "spaces-agents" ? "Takes the place of the Spaces panel." : "Its settings are kept while it is off.",
+          this.row(t, `Show in “${this.file?.name}”`, REPLACES[mod] ? `Takes the place of the ${REPLACES[mod].what}.` : "Its settings are kept while it is off.",
             this.toggle(t, `on-${mod}`, on, (_e, cx) => this.setOn(mod, !on, cx)), this.errors[mod]),
         ]),
     ];

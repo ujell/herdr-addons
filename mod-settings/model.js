@@ -5,6 +5,7 @@ export const MODS = [
   { id: "spaces-agents", title: "Spaces & agents", about: "Every space with its agents and subagents beneath it, in the sidebar." },
   { id: "where-was-i", title: "Where was I?", about: "The last agent of every project in the sidebar, to pick up where you left off." },
   { id: "quick-answer", title: "Quick answer", about: "A line at the bottom for each agent that needs you; answer it without leaving your space." },
+  { id: "tab-shortcuts", title: "Tab shortcuts", about: "The tab bar with shortcuts after the last tab, for a terminal and each installed agent." },
   { id: "office-rooms", title: "Office rooms", about: "A pixel-art office with a room per space and a desk per agent." },
   { id: "gitea", title: "Gitea issues", about: "A button for the open issues of the current space's repository." },
   { id: "mod-updates", title: "Mod updates", about: "Says when the installed mods are older than the ones on the git server." },
@@ -23,7 +24,12 @@ const BLOCKS = {
 };
 const SELF_SIZED = ["mod-updates", "quick-answer"]; // they find their block by its id
 const ANSWERING = "quick-answer-terminal"; // the block quick-answer adds while an agent is open
-const TAB_BARS = ["tabs", "sheet-tabs", "tab-split-tabs", "terminals-bar"];
+const TAB_BARS = ["tabs", "tab-shortcuts", "sheet-tabs", "terminals-bar"];
+// Mods that take the place of one of Herdr's own, instead of a block of their own.
+export const REPLACES = {
+  "spaces-agents": { mod: "spaces", what: "Spaces panel" },
+  "tab-shortcuts": { mod: "tabs", what: "tab bar" },
+};
 
 // ---- Layout trees ---------------------------------------------------------------------------
 
@@ -70,10 +76,11 @@ function putBeside(tree, path, block) {
 export function addMod(tree, mod, was) {
   const kept = was?.block;
   if (blockOf(tree, mod)) return null;
-  if (mod === "spaces-agents") {
-    const spaces = blockOf(tree, "spaces");
-    if (!spaces) return "This layout has no Spaces panel to replace.";
-    spaces.content = { ...spaces.content, mod };
+  const replaced = REPLACES[mod];
+  if (replaced) {
+    const own = blockOf(tree, replaced.mod);
+    if (!own) return `This layout has no ${replaced.what} to replace.`;
+    own.content = { ...own.content, mod };
     return null;
   }
   const { id, size, min, max, props } = BLOCKS[mod];
@@ -135,8 +142,8 @@ export function removeMod(tree, mod) {
   const path = pathTo(tree, shows(mod));
   if (!path || path.length < 2) return null;
   const node = path.at(-1), parent = path.at(-2);
-  if (mod === "spaces-agents") {
-    node.content = { ...node.content, mod: "spaces" };
+  if (REPLACES[mod]) {
+    node.content = { ...node.content, mod: REPLACES[mod].mod };
     return null;
   }
   if (mod === "quick-answer") parent.children = parent.children.filter((c) => c.id !== ANSWERING);
