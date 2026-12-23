@@ -2,8 +2,9 @@
 // each space's agents beneath it. Stable colored avatars, worktrees under their
 // checkout, grouped by machine when more than one is known. After a space's name,
 // the repo its first terminal is in now, only where unusual: branch, ahead/behind.
-// Under it, its agents with their status, their sub-agents, and the OpenCode
-// subagents OpenCode reports for them. Click a space to switch, an agent to focus
+// Under it, its agents with their status, their sub-agents, the OpenCode
+// subagents OpenCode reports for them, and what Claude Code runs besides its turn
+// (told by claude-hook.mjs). Click a space to switch, an agent to focus
 // it, an OpenCode subagent to open it; right-click a space for its menu, drag to
 // reorder, the chevron folds its agents, the clock lists its past conversations.
 
@@ -12,9 +13,12 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, run, openOverlay, exec, hc, home, checking, theme, shared, setShared, watchFolder, window, layout } from "herdr";
 import { childViewers, machineOf, matchJobs, modelLabel, readJobs, terminalModel, terminalSession } from "./opencode.js";
 import { openTerminal, readHistory } from "./history.js";
+import { claudeTasks } from "./claude.js";
 
 // Past conversations shown under a space before "Show more".
 const RECENT = 8;
+// What a Claude Code agent has running, listed under it before "N more running".
+const TASKS = 5;
 
 const NO_JOBS = { jobs: [], records: {}, sessions: [], active: null };
 const isOpencode = (a) => a.app === "opencode" || a.program?.key === "opencode";
@@ -684,6 +688,7 @@ export default class Spaces extends View {
     this.terms = terminals();
     this.now = Date.now();
     this.ocJobs = this.matchOpencode(list);
+    this.claudeJobs = claudeTasks(this.terms, list);
     // A tab viewing an OpenCode subagent shows as that subagent, under its parent.
     const viewers = childViewers(this.ocJobs);
     // OpenCode's session status wins when a terminal keeps a stale "working"
@@ -733,23 +738,26 @@ export default class Spaces extends View {
     // Most urgent first: needs you, done, working, then idle at the bottom; ties keep
     // tab order. An agent counts as busy as its busiest helper, but a helper's done
     // is only its own news, so it doesn't lift its parent.
-    const rank = ({ a, subs, oc }) => Math.max(RANK[a.status] ?? 0,
+    const rank = ({ a, subs, oc, cl }) => Math.max(RANK[a.status] ?? 0,
       ...subs.map((s) => { const st = kidStatus(s.t, this.listed); return RANK[st === "done" ? "idle" : st] ?? 0; }),
-      ...oc.map((j) => RANK[j.status] ?? 0));
-    const kids = crew.map((a) => ({ a, subs: this.tree(a.address), oc: this.ocJobs.get(a.address) ?? [] }))
+      ...[...oc, ...cl].map((j) => RANK[j.status] ?? 0));
+    const kids = crew.map((a) => ({ a, subs: this.tree(a.address), oc: this.ocJobs.get(a.address) ?? [], cl: this.claudeJobs.get(a.address) ?? [] }))
       .map((k) => ({ ...k, rank: rank(k) }))
       .sort((x, y) => y.rank - x.rank);
-    const statuses = kids.flatMap(({ a, subs, oc }) => [a.status, ...subs.map((s) => kidStatus(s.t, this.listed)), ...oc.map((j) => j.status)]);
-    const count = kids.reduce((n, k) => n + 1 + k.subs.length + k.oc.length, 0);
+    const statuses = kids.flatMap(({ a, subs, oc, cl }) => [a.status, ...subs.map((s) => kidStatus(s.t, this.listed)), ...[...oc, ...cl].map((j) => j.status)]);
+    // Background commands (idle) aren't agents, so they don't count as some.
+    const count = kids.reduce((n, k) => n + 1 + k.subs.length + k.oc.length + k.cl.filter((j) => j.status === "working").length, 0);
     const open = !this.agentsFolded.has(r.w.id);
     // Agent names line up with the space's name (after its avatar, or a worktree's branch icon).
     const pad = r.tree ? 52 : 35;
     return v_flex().id(`space-group-${r.w.id}`).flex_none()
       .child(this.row(r, t, { count, top: urgent(statuses), open }))
-      .when(open, (el) => el.children(kids.flatMap(({ a, subs, oc }) => [
+      .when(open, (el) => el.children(kids.flatMap(({ a, subs, oc, cl }) => [
         this.agentRow(a, t, pad),
         ...subs.map((s) => this.subRow(s, t, pad)),
         ...oc.map((j) => this.opencodeRow(j, a, t, pad)),
+        ...cl.slice(0, TASKS).map((j) => this.claudeRow(j, a, t, pad)),
+        ...(cl.length > TASKS ? [this.claudeRow({ id: "more", kind: "more", title: `${cl.length - TASKS} more running` }, a, t, pad)] : []),
       ])))
       .children(past);
   }
@@ -878,6 +886,19 @@ export default class Spaces extends View {
       .when(j.outcome === "failed", (el) => el.child(div().flex_none().text_size(10).text_color(t.blocked).child("Failed")))
       .when(j.outcome === "succeeded", (el) => el.child(div().flex_none().text_size(10).text_color(t.dim).child("Done")))
       .child(statusMark(t, j.status, true));
+  }
+
+  // Something a Claude Code agent has running besides its turn. It lives inside
+  // Claude, so a click shows its agent.
+  claudeRow(j, parent, t, pad) {
+    return h_flex().id(`agent-cc-${parent.address}-${j.id}`).pl(pad + 4).pr(8).h(24).flex_none().gap(7).items_center().rounded(8).text_size(12)
+      .cursor_pointer().hover((el) => el.bg(t.hover))
+      .tooltip(j.kind === "more" ? "Show the agent" : `${j.title}\nRunning in Claude Code (${j.kind}): show the agent`)
+      .on_click(() => run("pane.focus", { pane: parent.pane }))
+      .child(div().flex_none().text_color(t.dim).child("└"))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(j.title))
+      .when(j.status === "working", (el) => el.child(statusMark(t, j.status, true)))
+      .when(j.status === "idle", (el) => el.child(div().flex_none().text_size(10).text_color(t.dim).child(j.kind)));
   }
 
   // The chevron that folds a space's agents; folded, it says how many, in the most urgent one's color.

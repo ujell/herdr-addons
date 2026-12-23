@@ -8,6 +8,14 @@
   OS does not verify the others: report which platforms were actually tested.
 - Keep each mod in its own directory with a `README.md` covering installation,
   setup, and verification. Follow any `AGENTS.md` in the mod's directory.
+- When a feature needs something beyond copying the mod (a hook or setting in
+  another program, a command on the PATH, a minimum version), say so in a "What
+  is needed" table at the top of the README's Install section: what for, what to
+  do, on which machines, and what is missing without it. When installing a mod
+  for a user, go through that table and tell them what is still to do. Example:
+  `spaces-agents` shows Claude Code's subagents only with its five hooks in
+  `~/.claude/settings.json` (see its README). Change another program's settings
+  only with the user's agreement, and keep what is already there.
 - Keep the READMEs current with every change a user can see:
   - The root `README.md` has a table row for every mod, then a feature section:
     a headline that says what you get out of it, a picture, two or three plain

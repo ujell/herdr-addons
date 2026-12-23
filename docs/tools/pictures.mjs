@@ -150,6 +150,7 @@ async function sidebar(past) {
   H.panes.push({ pane: "p-s5-0", tab: "s5-0", terminal: "build-box/t1", cwd: "/home/alice/release-bot", program: CLAUDE, status: "working", title: "Draft the release notes" });
   H.agents.push({ address: "build-box/t1", pane: "p-s5-0", tab: "s5-0", tab_name: "Claude Code", space: "s5", space_name: "release-bot", status: "working", since: NOW - 22 * MIN, title: "Draft the release notes", program: CLAUDE, app: "claude-code" });
   H.terminals.push({ address: "k1", parent: "t-s1-0", state: "live", name: "Benchmark the index", program: CLAUDE, status: "working" }, { address: "k2", parent: "t-s1-0", state: "live", name: "Read the query logs", program: CLAUDE, status: "done" });
+  H.terminals.push({ address: "build-box/t1", state: "live", program: CLAUDE, status: "working", labels: { "claude.task.5e55.a1": JSON.stringify({ kind: "subagent", title: "Collect the merged changes" }) } });
   const v = await start("spaces-agents");
   const git = (folder, branch, ahead = 0, behind = 0, on = null) => { v.git[JSON.stringify([on, `/home/alice/${folder}`])] = { name: folder, branch, ahead, behind, repo: folder, linked: false }; };
   git("storefront", "faster-search", 2); git("billing-api", "main", 0, 1); git("handbook", "main"); git("weather-app", "main"); git("release-bot", "main", 0, 0, "build-box");
@@ -167,7 +168,7 @@ async function sidebar(past) {
 }
 
 const SCENES = {
-  "spaces-agents": async () => page(frame(await sidebar(true), 372, 618), 372, 618),
+  "spaces-agents": async () => page(frame(await sidebar(true), 372, 642), 372, 642),
   async "where-was-i"() {
     world();
     H.agents = H.agents.filter((a) => a.space === "s1"); H.spaces = H.spaces.filter((s) => s.id !== "s3");

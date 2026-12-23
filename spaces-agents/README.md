@@ -27,6 +27,12 @@ Under each space, the panel adds:
   prompts or interrupting the subagent unless you intend to. While it's open,
   the tab shows as the subagent, not as an agent of its own. OpenCode agents
   get a badge with their model too.
+- **what Claude Code has running besides its own turn**, under its agent, once
+  you [add the hook](#claude-codes-subagents): subagents and workflows with a
+  spinner, which count their agent as working, and background commands with a
+  small "shell" instead, as one may be a server left running. After five, the
+  rest are a number. Click one to focus its agent; they run inside Claude, so
+  they have no tab of their own.
 
 ## How it finds OpenCode's subagents
 
@@ -85,8 +91,18 @@ narrow rail, spaces show only their overall status, as before.
 
 ## Install
 
-Use Herdr 0.1.21 or newer, and OpenCode V2 for its subagents. From the root of the checkout, run the commands for
-your OS. They stop if the mod is already installed.
+What is needed:
+
+| For | You need |
+|---|---|
+| The panel | Herdr 0.1.21 or newer, and [a layout that shows it](#setup) |
+| OpenCode's subagents | OpenCode V2; nothing to set up |
+| Claude Code's subagents and background commands | **[Five hooks in Claude's settings](#claude-codes-subagents)**, on each machine Claude runs on, with `node` and `hc` on its PATH. Copying the mod isn't enough: without the hooks these rows never appear, and nothing says so. |
+
+Only the first row is a must. Without OpenCode, Claude Code or the hooks, the
+panel works as usual and leaves out the rows it has nothing for.
+
+From the root of the checkout, run the commands for your OS. They stop if the mod is already installed.
 
 **macOS / Linux**
 
@@ -119,7 +135,48 @@ Point the Spaces block of a custom layout at this mod
 panel shows what it showed, OpenCode subagents included. The shipped `spaces` mod is restored by Herdr on startup;
 use a custom layout to keep the change.
 
+### Claude Code's subagents
+
+Claude Code can't be asked what it has running, but it can tell. For that, add
+these hooks to `.claude/settings.json` in your home folder, next to any hooks
+already there, with the full path of the installed mod in place of
+`/home/user/.config/herdr-app/mods/spaces-agents` (on Windows, write it with
+forward slashes). They need `node` and Herdr's `hc` on the PATH Claude runs with.
+Restart Claude sessions that were already open. All five are needed: the first
+and last clear leftovers, the others list and remove the tasks.
+
+```json
+{
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "node", "args": ["/home/user/.config/herdr-app/mods/spaces-agents/claude-hook.mjs"], "timeout": 10 }] }],
+    "SubagentStart": [{ "hooks": [{ "type": "command", "command": "node", "args": ["/home/user/.config/herdr-app/mods/spaces-agents/claude-hook.mjs"], "timeout": 10 }] }],
+    "SubagentStop": [{ "hooks": [{ "type": "command", "command": "node", "args": ["/home/user/.config/herdr-app/mods/spaces-agents/claude-hook.mjs"], "timeout": 10 }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "node", "args": ["/home/user/.config/herdr-app/mods/spaces-agents/claude-hook.mjs"], "timeout": 10 }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "node", "args": ["/home/user/.config/herdr-app/mods/spaces-agents/claude-hook.mjs"], "timeout": 10 }] }]
+  }
+}
+```
+
+The hook labels Claude's own terminal with each task's kind and short
+description (`claude.task.…`, visible in `hc get`), never a command or a prompt,
+and removes the label when the task is over. Outside Herdr, or when it can't
+reach `hc`, it does nothing and Claude carries on. For an agent on another
+machine, put the mod's `claude-hook.mjs` and the hooks there. If you remove the
+mod, remove the hooks too: Claude would report a hook error each time it can't
+find the file (or `node`), though it keeps working. Limits:
+
+- While Claude is in its turn, a new subagent shows its type ("Explore"); its
+  description and any background commands follow when the turn ends.
+- A task that ends without Claude saying so stays listed until Claude's next
+  turn ends.
+
+The settings panel doesn't set this up: it would have to edit Claude's settings.
+
 ## Verify
+
+For Claude's subagents, ask Claude in a space to "start a subagent in the
+background that sleeps for 30 seconds": it appears under the agent, and goes
+when it's done.
 
 Run `node --test` from this folder, and `herdr-app check spaces-agents` from the
 root of the checkout for initial rendering. To see the agents, open the layout with an agent running in a space:
