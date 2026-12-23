@@ -1386,7 +1386,10 @@ export default class OfficeRooms extends View {
       const rackLeft = Math.max(4, Math.min((hallU + LOBBY_W) * S + 4, W - rackW - 4));
       const rackBottom = this.oy + (WALL_H - 2) * S;
       const rackH = Math.min(rackBottom - 4, 34 + Math.ceil(freeList.length / 2) * 22);
-      top.push(div().absolute().left(rackLeft).top(rackBottom - rackH).w(rackW).h(rackH)
+      // In the last office it has no room beside the door and covers it: a click that
+      // went through would open the door again.
+      top.push(div().id(`rack-${key}`).absolute().left(rackLeft).top(rackBottom - rackH).w(rackW).h(rackH)
+        .on_click((_e, cx) => cx.stop_propagation())
         .bg("#7a5a3c").border_1().border_color(OUTLINE).rounded(S).p(6).flex().flex_col().gap(4).overflow_hidden()
         .children([
           div().text_size(10).font_semibold().text_color("#f6e7c8").child("KEYS TO THE FREE ROOMS"),
@@ -1394,7 +1397,7 @@ export default class OfficeRooms extends View {
             div().id(`key-${f.id}`).flex().items_center().gap(3).px(5).h(18).max_w(rackW / 2 - 10)
               .bg("#f2c84b").border_1().border_color(OUTLINE).rounded(9).cursor_pointer()
               .tooltip(f.machine ? `${f.name} on ${f.machine}` : `Open ${f.name}`)
-              .on_click((_e, cx) => { this.doorOpen = null; run("space.select", { id: f.id }); cx.notify(); })
+              .on_click((_e, cx) => { cx.stop_propagation(); this.doorOpen = null; run("space.select", { id: f.id }); cx.notify(); })
               .children([
                 div().flex_none().w(6).h(6).rounded(3).border_1().border_color(OUTLINE).bg("#fff3c4"),
                 div().text_size(11).text_color("#3b2a2a").whitespace_nowrap().truncate().child(f.name),
