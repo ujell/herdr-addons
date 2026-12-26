@@ -34,38 +34,11 @@ Under each space, the panel adds:
   rest are a number. Click one to focus its agent; they run inside Claude, so
   they have no tab of their own.
 
-## How it finds OpenCode's subagents
-
-While an OpenCode terminal is open and the Herdr
-window is in front, the mod asks the local OpenCode V2 service (`opencode api`)
-every three seconds for running subagent jobs, and reads session IDs from
-`hc get` terminal records. A session is fetched again only while it runs or
-once as it stops; in the background the mod asks nothing and catches up within
-three seconds of coming back. It matches a job only when exactly one terminal
-holds its root session, and hides it otherwise rather than guess. OpenCode must
-be on the PATH available to Herdr or in `~/.opencode/bin/`; on Windows the mod
-recognizes `opencode.exe` and the `opencode.cmd` npm shim. Terminals on other
-Herdr machines are asked through herdr-core while they're connected and run an
-OpenCode terminal. If an OpenCode can't be reached while it runs terminals, the panel
-header says so. The matched subagents are shared with other mods under the
-`opencode.subagents` key (parent terminal address → its subagents' id, title,
-agent, status and the terminal of a tab opened on it), written only when they change, so the
-[Office rooms](../office-rooms/README.md) mod can put them on their agent's
-desk. Each OpenCode terminal's model is shared the same way under
-`opencode.models` (terminal address → `provider/model`), so the office can
-dress its agent for the model, when its session started under `opencode.started`
-(terminal address → milliseconds) and how many tokens it used under
-`opencode.tokens` (rounded to thousands), so the office can clutter busy
-sessions' desks. OpenCode terminals running a shell command right now are
-shared under `opencode.shells` (terminal address → `true`), so the office can
-show them waiting on it rather than thinking. That asks OpenCode for a running
-session's three newest messages on each look.
-
-How each OpenCode terminal's last turn ended is shared under `opencode.errors`
-(terminal address → `{ since, error }`; `error` is null, or its kind, `limit` for
-a used-up quota and `error` for the rest, one line of what the provider says, and
-when), so the office can show that the model didn't answer. OpenCode is asked once
-after each turn, on this machine and on others. A turn you stopped isn't an error.
+The last two, OpenCode's models and [past conversations](#past-conversations) come
+from the [ujell core](../ujell-core/README.md) mod, which also says
+[how it finds OpenCode's subagents](../ujell-core/README.md#how-it-finds-opencodes-subagents).
+Without it the panel shows spaces, agents and sub-agent terminals. If an OpenCode
+can't be reached while it runs terminals, the panel's header says so.
 
 ## Past conversations
 
@@ -102,10 +75,11 @@ What is needed:
 | For | You need |
 |---|---|
 | The panel | Herdr 0.1.21 or newer, and [a layout that shows it](#setup) |
-| OpenCode's subagents | OpenCode V2; nothing to set up |
-| Claude Code's subagents and background commands | **[Five hooks in Claude's settings](#claude-codes-subagents)**, on each machine Claude runs on, with `node` and `hc` on its PATH. Copying the mod isn't enough: without the hooks these rows never appear, and nothing says so. |
+| OpenCode's subagents and models | [ujell core](../ujell-core/README.md) in the layout, and OpenCode V2 |
+| Past conversations | [ujell core](../ujell-core/README.md) in the layout; without it there is no clock |
+| Claude Code's subagents and background commands | [ujell core](../ujell-core/README.md) in the layout, and **[five hooks in Claude's settings](#claude-codes-subagents)**, on each machine Claude runs on, with `node` and `hc` on its PATH. Copying the mod isn't enough: without the hooks these rows never appear, and nothing says so. |
 
-Only the first row is a must. Without OpenCode, Claude Code or the hooks, the
+Only the first row is a must. Without the core, OpenCode, Claude Code or the hooks, the
 panel works as usual and leaves out the rows it has nothing for.
 
 From the root of the checkout, run the commands for your OS. They stop if the mod is already installed.

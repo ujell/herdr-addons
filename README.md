@@ -16,8 +16,10 @@ answer whoever needs you, and look at what they changed. And they get a pixel-ar
 | [Remote clients](remote-clients/README.md) | Shows on a computer when Herdr on another one is connected to it over SSH, and from where. |
 | [Mod updates](mod-updates/README.md) | Says when the installed mods are older than the ones on the git server; checks on start and hourly. |
 | [OpenCode Config](opencode-config/README.md) | For OpenCode users: a dialog for editing its providers, models, permissions, and agents in JSON or JSONC. |
+| [ujell core](ujell-core/README.md) | What several of these mods share. **Where was I?** needs it; Spaces with their agents, Office rooms and Quick answer do more with it. |
 
-Each mod’s README covers installation, setup, and verification.
+Each mod’s README covers installation, setup, and verification. To get them all, see
+[Install everything](#install-everything).
 
 ## Your agents have an office
 
@@ -121,6 +123,88 @@ Two small texts that show up only when there is something to say: your mods are 
 than the server's, or another computer's Herdr is connected to this one.
 
 More about [Mod updates](mod-updates/README.md) and [Remote clients](remote-clients/README.md)
+
+## Let one mod do the looking
+
+![The same sidebar without and with ujell core; with it, an OpenCode subagent, model names and past conversations are listed too](docs/ujell-core.png)
+
+Several of these mods want to know the same things: what OpenCode is doing, what you
+talked about, what git says. ujell core finds out once, for all of them. **Where was I?**
+can't do without it; the others work without it and show more with it.
+
+[More about ujell core](ujell-core/README.md)
+
+## Install everything
+
+You need Herdr 0.1.21 or newer. A coding agent can do this for you: point it at this section.
+
+**1. Copy the mods.** Run this from the root of the checkout. It installs every mod that
+isn't there yet and leaves the others alone.
+
+macOS / Linux:
+
+```sh
+mods="${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}/mods"
+mkdir -p "$mods"
+for file in */mod.json; do
+  mod=$(dirname "$file")
+  if [ -e "$mods/$mod" ]; then echo "already installed: $mod"
+  else cp -R "$mod" "$mods/$mod" && echo "installed: $mod"; fi
+done
+```
+
+Windows (PowerShell):
+
+```powershell
+$app = if ($env:HERDR_APP_HOME) { $env:HERDR_APP_HOME }
+       elseif ($env:XDG_CONFIG_HOME) { Join-Path $env:XDG_CONFIG_HOME "herdr-app" }
+       else { Join-Path $HOME ".config\herdr-app" }
+$mods = Join-Path $app "mods"
+New-Item -ItemType Directory -Force -Path $mods | Out-Null
+Get-ChildItem -Directory | Where-Object { Test-Path (Join-Path $_.FullName "mod.json") } | ForEach-Object {
+    $target = Join-Path $mods $_.Name
+    if (Test-Path $target) { "already installed: $($_.Name)" }
+    else { Copy-Item $_.FullName $target -Recurse; "installed: $($_.Name)" }
+}
+```
+
+**2. Turn them on.** Open **ujell's mod set** from Herdr's command palette, or with
+`herdr-app do mod.open --name mod-settings`. Pick a mod and switch it on; the panel finds
+its place in the layout, and turns on ujell core with the mods that use it. To edit the
+layout file by hand instead, each mod's README has its block under Setup.
+
+**3. See what is left.** These need something from you:
+
+| For | You need |
+|---|---|
+| Claude Code's subagents and background commands | [Five hooks in Claude's settings](spaces-agents/README.md#claude-codes-subagents) |
+| Gitea issues | [Your Gitea host and a token](gitea/README.md) |
+| Mod updates | [The folder of your checkout](mod-updates/README.md) |
+
+**To update,** pull the repository and copy the folders over the installed ones, all of
+them together: mods and ujell core are made to fit each other. Your settings are in the
+layout, not in these folders; changes you made to a mod's code would be lost.
+
+macOS / Linux, with `mods` as above:
+
+```sh
+for file in */mod.json; do
+  mod=$(dirname "$file")
+  if [ -d "$mods/$mod" ]; then cp -R "$mod/." "$mods/$mod/" && echo "updated: $mod"; fi
+done
+```
+
+Windows (PowerShell), with `$mods` as above:
+
+```powershell
+Get-ChildItem -Directory | Where-Object { Test-Path (Join-Path $_.FullName "mod.json") } | ForEach-Object {
+    $target = Join-Path $mods $_.Name
+    if (Test-Path $target) { Copy-Item (Join-Path $_.FullName "*") $target -Recurse -Force; "updated: $($_.Name)" }
+}
+```
+
+If you update from a version without ujell core, do step 1 as well, and turn the core on
+in the panel: **Where was I?** stays empty without it.
 
 ---
 

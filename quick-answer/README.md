@@ -24,8 +24,8 @@ the terminal closes and the keyboard goes back to where it was.
 An agent is listed when its program reports that it is blocked, as for **Needs
 you** in the sidebar. A tab opened on an OpenCode subagent asks the same as its
 main agent, so only the main agent gets a line. That needs
-[Spaces with their agents](../spaces-agents/README.md) in the layout; without it,
-both are listed.
+[ujell core](../ujell-core/README.md) in the layout; without it, both are listed,
+and everything else works the same.
 
 ## Install
 

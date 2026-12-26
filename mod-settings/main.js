@@ -11,8 +11,8 @@ import {
   theme, window as app, writeTextFile,
 } from "herdr";
 import {
-  MODS, REPLACES, addMod, bindKey, blockOf, hasFilesButton, hasToken, keyOf, propsOf, readDecorations, readHost, readLocation, removeMod, setProps,
-  statusOf, switchOff, withFilesButton, withToken,
+  CORE, MODS, NEEDS_CORE, REPLACES, USES_CORE, bindKey, blockOf, hasFilesButton, hasToken, keepsOn, keyOf, propsOf, readDecorations, readHost,
+  readLocation, removeMod, setProps, statusOf, switchOff, turnOn, wantsCore, withFilesButton, withToken,
 } from "./model.js";
 
 const WELCOMED = "mod-settings.welcomed", KEPT = "mod-settings.kept";
@@ -160,11 +160,13 @@ export default class ModSettings extends View {
     this.editLayout(mod, cx, (tree) => {
       const kept = { ...(shared(KEPT) ?? {}) };
       if (on) {
-        const error = addMod(tree, mod, kept[mod]);
+        const error = turnOn(tree, mod, this.installed, kept);
         // Without its button there would be no way to open it.
         if (!error && mod === "files-git") this.setFilesButton(true);
         return error;
       }
+      const needed = keepsOn(tree, mod);
+      if (needed) return needed;
       const taken = removeMod(tree, mod);
       if (taken) setShared(KEPT, { ...kept, [mod]: taken });
       return null;
@@ -452,10 +454,29 @@ export default class ModSettings extends View {
       missing
         ? this.group(t, "Install", [this.row(t, "Not installed", `Copy the ${mod} folder of the repository into Herdr's mods folder; its README has the commands.`, null)])
         : mod !== "opencode-config" && this.group(t, "Layout", [
-          this.row(t, `Show in “${this.file?.name}”`, REPLACES[mod] ? `Takes the place of the ${REPLACES[mod].what}.` : "Its settings are kept while it is off.",
+          this.row(t, `${mod === CORE ? "Run" : "Show"} in “${this.file?.name}”`, mod === CORE ? "One pixel wide, by the tabs." : REPLACES[mod] ? `Takes the place of the ${REPLACES[mod].what}.` : "Its settings are kept while it is off.",
             this.toggle(t, `on-${mod}`, on, (_e, cx) => this.setOn(mod, !on, cx)), this.errors[mod]),
-        ]),
+          on && this.coreRow(t, mod),
+        ].filter(Boolean)),
     ];
+  }
+
+  // For a mod that is on without the core it needs or gains from: what that is, and a way to it.
+  coreRow(t, mod) {
+    if (!wantsCore(mod) || (this.installed.has(CORE) && blockOf(this.file?.tree, CORE))) return null;
+    const about = NEEDS_CORE.includes(mod) ? "This mod can't work without it." : `Adds: ${USES_CORE[mod]}`;
+    return this.row(t, NEEDS_CORE.includes(mod) ? "Needs ujell core" : "More with ujell core", about, this.installed.has(CORE)
+      ? this.button(t, "core-on", "Turn on", (_e, cx) => this.setOn(CORE, true, cx), true)
+      : this.button(t, "core-how", "How to install", (_e, cx) => this.go(CORE, cx)), this.errors[CORE]);
+  }
+
+  // Which mods the core works for in this layout.
+  core(t) {
+    const users = MODS.filter((m) => wantsCore(m.id));
+    return [this.group(t, "Used by", users.map((m) => this.row(t, m.title,
+      NEEDS_CORE.includes(m.id) ? "Can't work without it." : USES_CORE[m.id],
+      div().text_size(12).text_color(t.muted).child(blockOf(this.file?.tree, m.id) ? "On" : "Off"))),
+    "It has no settings. Past conversations it reads stay in memory.")];
   }
 
   gitea(t, p) {
@@ -607,8 +628,8 @@ export default class ModSettings extends View {
     if (this.page === "shortcuts") parts = this.shortcuts(t);
     else {
       const p = propsOf(this.file?.tree, this.page);
-      const pages = { "files-git": () => this.filesGit(t, p), "where-was-i": () => this.whereWasI(t, p), "quick-answer": () => this.answer(t, p), gitea: () => this.gitea(t, p), "office-rooms": () => this.office(t, p), "mod-updates": () => this.updates(t), "remote-clients": () => this.remote(t, p), "opencode-config": () => this.opencode(t) };
-      const usable = this.installed.has(this.page) && (this.page === "opencode-config" || blockOf(this.file?.tree, this.page));
+      const pages = { "files-git": () => this.filesGit(t, p), "where-was-i": () => this.whereWasI(t, p), "quick-answer": () => this.answer(t, p), gitea: () => this.gitea(t, p), "office-rooms": () => this.office(t, p), "mod-updates": () => this.updates(t), "remote-clients": () => this.remote(t, p), "opencode-config": () => this.opencode(t), [CORE]: () => this.core(t) };
+      const usable = this.installed.has(this.page) && (this.page === "opencode-config" || this.page === CORE || blockOf(this.file?.tree, this.page));
       parts = [...this.head(t, this.page), ...(usable ? pages[this.page]?.() ?? [] : [])];
     }
     return v_flex().w_full().gap(20).children(parts.filter(Boolean));

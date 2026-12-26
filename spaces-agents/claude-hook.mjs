@@ -1,5 +1,5 @@
 // A Claude Code hook: labels the Herdr terminal Claude runs in with what it has
-// running besides its own turn, so the panel can list it (claude.js reads it).
+// running besides its own turn, so the panel can list it (ujell-core's claude.js reads it).
 // One label per task, so subagents starting together don't overwrite each other:
 //   claude.task.<session>.<task id> = {"kind":"subagent","title":"Find the tests"}
 // Claude runs this with the event as JSON on stdin; see the README for the setup.

@@ -103,6 +103,11 @@ let seed = 7;
 Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const cx = { focus_handle: () => ({ focus() {} }), timer: { every() {}, after() {} }, spawn: (f) => f(cx), notify() {}, sleep: async () => {} };
 const wait = () => new Promise((r) => setTimeout(r, 60));
+// The ujell-core mod as the others find it while it runs.
+async function startCore() {
+  const { createCore } = await load("ujell-core/core.js");
+  return (globalThis.ujellCore = Object.assign(createCore(), { beat: Date.now() }));
+}
 async function start(mod, props = {}) {
   H.props = props;
   const { default: Mod } = await load(`${mod}/main.js`);
@@ -143,6 +148,7 @@ const page = (html, w, h, zoom = 1) => ({ html, w, h, zoom });
 const tip = (text) => `<div style="display:inline-block;white-space:pre-line;padding:7px 11px;border-radius:7px;background:${T.popover};border:1px solid #d5d5d0;font-size:12px;color:${T.foreground}">${esc(text)}</div>`;
 
 async function sidebar(past) {
+  H.spaces = []; H.panes = []; H.agents = []; H.terminals = [];
   world();
   H.hc = async () => ({ code: 0, stdout: JSON.stringify({ machines: [{ name: "build-box", state: "connected" }] }), stderr: "" });
   H.machines = [{ name: "build-box", layout: "ready" }];
@@ -157,9 +163,8 @@ async function sidebar(past) {
   const session = { id: "ses1", title: "Dark mode for the checkout", model: { providerID: "openai", id: "gpt-6.1-sol" }, location: { directory: "/home/alice/storefront" } };
   const child = { id: "ses2", parentID: "ses1", title: "Check the contrast", agent: "explore", model: { providerID: "deepseek", id: "deepseek-v4-flash" } };
   const other = { id: "ses3", title: "Rewrite the onboarding page", model: { providerID: "qwen", id: "qwen3.8" } };
-  v.oc = new Map([[null, { jobs: [{ id: "j1", kind: "subagent", status: "running", sessionID: "ses1", childSessionID: "ses2", description: "Check the contrast", agent: "explore" }],
+  if (globalThis.ujellCore) globalThis.ujellCore.opencode.looks = new Map([[null, { jobs: [{ id: "j1", kind: "subagent", status: "running", sessionID: "ses1", childSessionID: "ses2", description: "Check the contrast", agent: "explore" }],
     records: { "t-s1-1": { records: { ses1: {} } }, "t-s3-0": { records: { ses3: {} } } }, sessions: [session, child, other], active: { ses1: {}, ses2: {}, ses3: {} } }]]);
-  v.ocErrors = [];
   if (past) {
     const c = (title, ago, app = "claude") => ({ app, id: title, title, folder: "/home/alice/weather-app", updated: NOW - ago });
     v.past.set("s4", { items: [c("Show the rain radar on the map", 5 * HOUR), c("Cache the forecast for an hour", DAY, "opencode"), c("Pick icons for the widget", 2 * DAY), c("Why is the first load slow?", 6 * DAY)], failed: [], all: false });
@@ -168,8 +173,19 @@ async function sidebar(past) {
 }
 
 const SCENES = {
-  "spaces-agents": async () => page(frame(await sidebar(true), 372, 642), 372, 642),
+  async "spaces-agents"() {
+    await startCore();
+    return page(frame(await sidebar(true), 372, 642), 372, 642);
+  },
+  // The same sidebar without the core and with it.
+  async "ujell-core"() {
+    const without = await sidebar(false);
+    await startCore();
+    const titled = (title, html) => `<div><div style="padding:0 0 8px 4px;font-weight:600;color:${T.muted}">${title}</div>${frame(html, 372, 520)}</div>`;
+    return page(`<div style="display:flex;gap:20px">${titled("Without ujell core", without)}${titled("With ujell core", await sidebar(true))}</div>`, 764, 550);
+  },
   async "where-was-i"() {
+    await startCore();
     world();
     H.agents = H.agents.filter((a) => a.space === "s1"); H.spaces = H.spaces.filter((s) => s.id !== "s3");
     H.exec = no;
@@ -267,9 +283,9 @@ const SCENES = {
   },
   ...Object.fromEntries([["mod-settings", "welcome"], ["mod-settings-office", "office-rooms"]].map(([name, tab]) => [name, async () => {
     const block = (mod, props) => ({ id: mod, type: "block", content: { mod, ...(props ? { props } : {}) } });
-    H.files = { "/app/layouts/main.json": JSON.stringify({ id: "root", type: "column", children: [block("tab-shortcuts"), block("files-git"), block("spaces-agents"), block("where-was-i"), block("quick-answer"), block("gitea"), block("mod-updates", { repo: "~/herdr-addons" }),
+    H.files = { "/app/layouts/main.json": JSON.stringify({ id: "root", type: "column", children: [block("tab-shortcuts"), block("files-git"), block("spaces-agents"), block("where-was-i"), block("ujell-core"), block("quick-answer"), block("gitea"), block("mod-updates", { repo: "~/herdr-addons" }),
       block("office-rooms", { location: { lat: 48.1, lon: 11.6 }, ...(tab === "welcome" ? {} : { decorationsOff: ["carnival"], decorationsShow: "halloween" }) })] }), "/app/keys.json": "{}", "/app/installed.json": "{}" };
-    for (const m of ["mod-settings", "spaces-agents", "where-was-i", "quick-answer", "tab-shortcuts", "files-git", "office-rooms", "gitea", "mod-updates", "remote-clients", "opencode-config"]) H.files[`/app/mods/${m}/mod.json`] = "{}";
+    for (const m of ["mod-settings", "spaces-agents", "where-was-i", "quick-answer", "tab-shortcuts", "files-git", "office-rooms", "gitea", "mod-updates", "remote-clients", "opencode-config", "ujell-core"]) H.files[`/app/mods/${m}/mod.json`] = "{}";
     for (const f of ["assets.js", "calendar.js"]) H.files[`/app/mods/office-rooms/${f}`] = readFileSync(join(REPO, "office-rooms", f), "utf8");
     const v = await start("mod-settings", { page: tab });
     // The office's tab scrolled down to its festive days.

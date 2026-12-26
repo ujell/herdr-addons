@@ -21,7 +21,7 @@ export class Troubles {
     this.held = {}; // address -> when they began to wait at the desk for that
   }
 
-  // `found`: address -> { since, error }, from the spaces mod (undefined: it isn't there).
+  // `found`: address -> { since, error }, from the ujell-core mod (undefined: it isn't there).
   // `place(a)`: "desk", "coming" (on the way there) or null. Gives how long until
   // something changes by itself, in ms (null: nothing will).
   look(list, found, place, now) {

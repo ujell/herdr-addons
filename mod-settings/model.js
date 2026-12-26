@@ -12,7 +12,18 @@ export const MODS = [
   { id: "mod-updates", title: "Mod updates", about: "Says when the installed mods are older than the ones on the git server." },
   { id: "remote-clients", title: "Remote clients", about: "Shows when Herdr on another computer is connected to this one." },
   { id: "opencode-config", title: "OpenCode config", about: "A dialog for OpenCode's providers, models, permissions and agents." },
+  { id: "ujell-core", title: "ujell core", about: "What several of these mods share: it watches OpenCode and reads conversations and git for them. It shows nothing itself." },
 ];
+
+// The mod the others share, those that are nothing without it, and what the rest gain from it.
+export const CORE = "ujell-core";
+export const NEEDS_CORE = ["where-was-i"];
+export const USES_CORE = {
+  "spaces-agents": "OpenCode's subagents and models, what Claude Code runs, and past conversations.",
+  "quick-answer": "One line for an OpenCode agent and its subagents, not one for each of their tabs.",
+  "office-rooms": "Git lamps, screens and racks for what an agent runs, and OpenCode's models, errors and tokens.",
+};
+export const wantsCore = (mod) => NEEDS_CORE.includes(mod) || mod in USES_CORE;
 
 const BLOCKS = {
   "where-was-i": { id: "where-was-i", size: { px: 360 }, min: 31 }, // folded, it is 31 high
@@ -22,6 +33,7 @@ const BLOCKS = {
   "mod-updates": { id: "mod-updates", size: { px: 1 } }, // it widens itself
   "remote-clients": { id: "remote-clients", size: { px: 130 } },
   "mod-settings": { id: "mod-settings", props: { role: "button" }, size: { px: 40 } },
+  "ujell-core": { id: "ujell-core", size: { px: 1 } }, // it shows nothing, but must be in the layout to run
 };
 const SELF_SIZED = ["mod-updates", "quick-answer"]; // they find their block by its id
 const ANSWERING = "quick-answer-terminal"; // the block quick-answer adds while an agent is open
@@ -142,7 +154,30 @@ export function addMod(tree, mod, was) {
     return "This layout has no status bar or sidebar footer to put it by.";
   }
   const bar = pathTo(tree, shows(...TAB_BARS));
-  return bar && putBeside(tree, bar, block) ? null : "This layout has no tab bar to put it by.";
+  if (bar && putBeside(tree, bar, block)) return null;
+  // The core shows nothing, so any place does.
+  if (mod === CORE && (tree.type === "row" || tree.type === "column") && Array.isArray(tree.children)) {
+    tree.children.push(block);
+    return null;
+  }
+  return "This layout has no tab bar to put it by.";
+}
+
+// Turns a mod on, and with it the core it needs or uses. `kept`: mod -> what removeMod returned.
+// Returns an error or null; a mod that only gains from the core is turned on without it, too.
+export function turnOn(tree, mod, installed, kept = {}) {
+  const needs = NEEDS_CORE.includes(mod);
+  if (needs && !installed.has(CORE)) return "It needs the ujell core mod: install that first.";
+  const error = addMod(tree, mod, kept[mod]);
+  if (error || !wantsCore(mod) || !installed.has(CORE)) return error;
+  const missing = addMod(tree, CORE, kept[CORE]);
+  return needs ? missing : null;
+}
+
+// Why a mod can't be turned off, or null.
+export function keepsOn(tree, mod) {
+  const by = mod === CORE ? MODS.filter((m) => NEEDS_CORE.includes(m.id) && blockOf(tree, m.id)) : [];
+  return by.length ? `${by.map((m) => m.title).join(" and ")} can't work without it: turn that off first.` : null;
 }
 
 const structured = (value) => JSON.parse(JSON.stringify(value));
@@ -300,5 +335,8 @@ export function statusOf(mod, { installed, tree, token }) {
   if (mod === "gitea" && !props.hosts?.length) return { state: "setup", text: "Needs a Gitea host" };
   if (mod === "gitea" && !token) return { state: "setup", text: "Needs a token" };
   if (mod === "mod-updates" && !props.repo) return { state: "setup", text: "Needs your checkout's folder" };
+  if (wantsCore(mod) && !(installed.has(CORE) && blockOf(tree, CORE))) {
+    return NEEDS_CORE.includes(mod) ? { state: "setup", text: "Needs ujell core" } : { state: "ready", text: "Ready; ujell core adds more" };
+  }
   return { state: "ready", text: "Ready" };
 }

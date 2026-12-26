@@ -8,6 +8,11 @@
   OS does not verify the others: report which platforms were actually tested.
 - Keep each mod in its own directory with a `README.md` covering installation,
   setup, and verification. Follow any `AGENTS.md` in the mod's directory.
+- Herdr lets no mod import another mod's files. What several mods need goes into
+  [`ujell-core`](ujell-core/README.md), which offers it as `globalThis.ujellCore`.
+  A mod that is nothing without the core says so in its panel and README, and is in
+  `NEEDS_CORE` in `mod-settings/model.js`; any other keeps working without it, and is
+  in `USES_CORE`. Test both ways: `herdr-app check` runs a mod without the core.
 - When a feature needs something beyond copying the mod (a hook or setting in
   another program, a command on the PATH, a minimum version), say so in a "What
   is needed" table at the top of the README's Install section: what for, what to

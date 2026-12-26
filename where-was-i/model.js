@@ -1,6 +1,5 @@
 // The list behind the panel: a row per project, from past conversations and the agents running now.
 // No imports from "herdr" here: test/ runs this file with node.
-import { folderKey } from "./history.js";
 
 export const DAYS = 7;
 export const FOREVER = "forever"; // instead of a number of days
@@ -13,6 +12,13 @@ const DAY = 86400000;
 export function machineOf(address) {
   const i = address.lastIndexOf("/");
   return i < 0 ? null : address.slice(0, i);
+}
+
+// The same folder, however it's written. Windows ignores case and takes both slashes.
+export function folderKey(path) {
+  const text = String(path ?? "");
+  if (/^(?:[a-z]:[/\\]|\\\\)/i.test(text)) return text.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+  return text.replace(/\/+$/, "") || (text ? "/" : "");
 }
 
 export const keyOf = (machine, folder) => `${machine ?? ""}|${folderKey(folder)}`;

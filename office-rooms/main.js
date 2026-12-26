@@ -16,6 +16,13 @@ import { withTasks } from "./claude.js";
 import { dress, fit, hatOf, inSeason, light, row, shines } from "./festive.js";
 import { Troubles } from "./trouble.js";
 
+// The ujell-core mod while it runs, else null: see ../ujell-core/core.js. The office is open
+// without it, but knows less: no git lamps, no subagents, and no OpenCode models, errors or tokens.
+// Those of OpenCode come as shared values ("opencode.…"), which the core writes.
+const core = () => { const c = globalThis.ujellCore; return c?.api === 1 && Date.now() - c.beat < 60000 ? c : null; };
+// What OpenCode's agents do right now. Shared values outlive the core, so without it they are old.
+const fromCore = (key) => (core() ? shared(key) : undefined);
+
 // The scene, in art pixels (u). It is drawn at S px per u, 2 or 3.
 const WALL_H = 34;        // the wall, rows 0..33
 const ROOM_FLOOR = 50;    // rooms' floor rows 34..49, the corridor below
@@ -47,20 +54,20 @@ const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-sit", "dog-r", "
 const stripOf = (name) => STRIPS[name.startsWith("c-") ? name.slice(name.lastIndexOf("-") + 1) : name]; // flipped by loops: .png, see figure()
 const WAIT_EXTRA = 60;       // room the waiting room gets beyond what it needs, before a garden
 const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
-const STARTED = "opencode.started";   // OpenCode sessions' start, from the spaces mod
+const STARTED = "opencode.started";   // OpenCode sessions' start, from the core
 const SEEN = "office-rooms.seen";      // when this office first saw each other agent
 const BORN = "office-rooms.born";      // the day this office first opened, for its birthday
 // Fireworks after dark: how many, one after the other, and how long until the next.
 const FIREWORKS = { few: { n: 3, every: 2 * 60 * 1000 }, one: { n: 1, every: 10 * 60 * 1000 } };
 const BURST_MS = [0, 380, 700, 1050, 1500]; // a firework: rising, open, wide, sparks, gone
 const BURST_COLORS = 5;
-const TOKENS = "opencode.tokens";      // OpenCode sessions' tokens, from the spaces mod
+const TOKENS = "opencode.tokens";      // OpenCode sessions' tokens, from the core
 // Working, but only waiting on a shell command it started, not thinking: OpenCode
-// terminals running a shell (from the spaces mod), and agents whose status message
+// terminals running a shell (from the core), and agents whose status message
 // says a shell is still running (Claude Code: "1 shell still running").
 const SHELLS = "opencode.shells";
 const SHELL_MSG = /\bshells?\b.*\bstill running\b/i;
-const ERRORS = "opencode.errors"; // how OpenCode terminals' last turns ended, from the spaces mod (see trouble.js)
+const ERRORS = "opencode.errors"; // how OpenCode terminals' last turns ended, from the core (see trouble.js)
 const BG_EVERY = 10000; // how often agents whose turn ended are asked for background tasks
 const REMOTE_CLIENTS = "remote.clients"; // { count, unknown, tip }: other computers connected, from the remote-clients mod
 // How messy a desk gets, level 1 to 6, by the session's tokens or, without
@@ -70,7 +77,7 @@ const CLUTTER_MINUTES = [10, 30, 60, 120, 180, 300];
 const WASTE = "office-rooms.waste";   // { n, closed: [addresses] }: the bin, shared by every window
 const BIN_W = 24;                      // the bin's corner, left of the rooms
 const JANITOR_EVERY = 4 * 60 * 1000;   // how often the janitor may come by
-const SUBAGENTS = "opencode.subagents"; // running subagents per terminal, from the spaces mod
+const SUBAGENTS = "opencode.subagents"; // running subagents per terminal, from the core
 const SUB_W = 16;                      // a subagent's screen on its agent's desk, which grows by this
 const SUB_MAX = 3;                     // screens shown; more get a "+N"
 const MONO = "Geist Mono";   // Herdr's own monospace font, for the boards
@@ -151,18 +158,18 @@ function openTab(a) {
 // (out of view).
 const AT_WORK = new Set(["working", "blocked", "done"]);
 
-// An agent's running subagents: OpenCode's from the spaces mod, else its own
+// An agent's running subagents: OpenCode's from the core, else its own
 // "subagents": Claude Code's tasks (withTasks), or a demo agent's (a number or a
 // list of { title, agent, kind }).
 function subagentsOf(a) {
   if (Array.isArray(a.subagents)) return a.subagents;
   if (Number.isFinite(a.subagents)) return Array.from({ length: a.subagents }, (_, i) => ({ title: `subagent ${i + 1}`, agent: "general" }));
-  const all = shared(SUBAGENTS);
+  const all = fromCore(SUBAGENTS);
   return Array.isArray(all?.[a.address]) ? all[a.address] : [];
 }
 // Terminals of tabs opened on a subagent: it has its screen on its agent's desk
 // already, so it's no agent of its own.
-const viewers = () => new Set(Object.values(shared(SUBAGENTS) ?? {}).flat().map((s) => s?.viewer).filter(Boolean));
+const viewers = () => new Set(Object.values(fromCore(SUBAGENTS) ?? {}).flat().map((s) => s?.viewer).filter(Boolean));
 
 // A room's desks: each agent's slot, wider by a screen per subagent shown (the
 // first on the right, the second on the left, the third on the right again), and
@@ -185,22 +192,9 @@ const racksOf = (r) => Math.min(RACK_MAX, r.terms?.length ?? 0);
 // The desks, then the racks.
 const roomWidth = (r) => ROOM_PAD + slotsOf(r, 0).reduce((n, s) => n + s.w, 0) + RACK_W * racksOf(r);
 
-// `git status --porcelain=v2 --branch` -> { branch, upstream, ahead, behind, changes, conflicts }.
-function parseGit(text) {
-  const g = { branch: null, upstream: false, ahead: 0, behind: 0, changes: 0, conflicts: 0 };
-  for (const line of String(text).split(/\r?\n/)) {
-    if (line.startsWith("# branch.head ")) g.branch = line.slice(14);
-    else if (line.startsWith("# branch.upstream ")) g.upstream = true;
-    else if (line.startsWith("# branch.ab ")) {
-      const m = /\+(\d+) -(\d+)/.exec(line);
-      if (m) { g.ahead = Number(m[1]); g.behind = Number(m[2]); }
-    } else if (line.startsWith("u ")) g.conflicts++;
-    else if (/^[12?] /.test(line)) g.changes++;
-  }
-  return g;
-}
-// The lamp: red (blinking) with conflicts, amber with changes not committed, blue
-// with commits to push or pull, else green; gray until it's known.
+// The lamp for a folder's git status (the core's git.js): red (blinking) with conflicts,
+// amber with changes not committed, blue with commits to push or pull, else green; gray
+// until it's known.
 function gitLamp(g) {
   if (!g) return "git-gray";
   return g.conflicts ? "git-red-blink" : g.changes ? "git-amber" : g.ahead || g.behind ? "git-blue" : "git-green";
@@ -261,7 +255,7 @@ function tint(hex, white) {
   return "#" + c.map((v) => Math.round(v + (255 - v) * white).toString(16).padStart(2, "0")).join("");
 }
 
-// The agent's model, "provider/model" for OpenCode (from the spaces mod); a demo
+// The agent's model, "provider/model" for OpenCode (from the core); a demo
 // agent may name one.
 function modelOf(a) {
   if (a.model) return String(a.model);
@@ -434,6 +428,7 @@ export default class OfficeRooms extends View {
     // Each agent's folder's git status, for the lamp by its desk.
     this.git = {};
     cx.timer.after(1000, (cx) => this.pollGit(cx));
+    cx.timer.after(4000, (cx) => { if (this.gitKey === undefined) this.pollGit(cx); }); // the core may start after the office
     cx.timer.every(GIT_EVERY, (cx) => this.pollGit(cx));
     // Background tasks of agents whose turn ended.
     this.background = {}; // address -> the running task's title
@@ -625,13 +620,14 @@ export default class OfficeRooms extends View {
     const bg = (a) => (this.background?.[a.address] && (a.status === "done" || a.status === "idle")
       ? { ...a, status: "working", waiting: true, task: this.background[a.address] } : a);
     const viewing = viewers();
+    const helper = core();
     const labels = new Map(fake.only ? [] : terminals().map((t) => [t.address, t.labels]));
-    const real = fake.only ? [] : agents().filter((a) => !viewing.has(a.address)).map((a) => withTasks(bg(a), labels.get(a.address)));
+    const real = fake.only ? [] : agents().filter((a) => !viewing.has(a.address)).map((a) => withTasks(bg(a), helper?.claude.tasks(labels.get(a.address))));
     // Herdr keeps the agents of a machine that can't be reached, as they were: they leave.
     const away = new Set([...fake.offline, ...hostMachines().filter((h) => h.name && h.layout === "unavailable").map((h) => h.name)]);
     const everyone = [...real, ...fake.agents].filter((a) => !away.has(machineOf.get(a.space))), now = Date.now();
     const place = (a) => (this.trip[a.address] ? (this.trip[a.address].to === "desk" ? "coming" : null) : this.spot[a.address] === "desk" ? "desk" : null);
-    this.troubleDue = this.troubles.look(everyone, fake.only ? undefined : shared(ERRORS), place, now);
+    this.troubleDue = this.troubles.look(everyone, fake.only ? undefined : fromCore(ERRORS), place, now);
     const list = everyone.filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status) || this.troubles.stays(a, now));
     const bySpace = new Map();
     for (const a of list) {
@@ -652,16 +648,17 @@ export default class OfficeRooms extends View {
       if (!termsBySpace.has(t.space)) termsBySpace.set(t.space, []);
       termsBySpace.get(t.space).push(t);
     }
-    // An agent's folder, when it's a git repository (the pane knows its branch).
+    // An agent's folder, when it's a git repository (the pane knows its branch) and the core
+    // is there to read it.
     const paneOf = new Map(paneList.map((p) => [p.pane, p]));
     const repo = (a) => {
       if (a.git) return { key: `demo:${a.address}`, demo: GIT_DEMO[a.git] ?? {}, branch: "main" };
       const p = paneOf.get(a.pane);
-      if (!p?.branch || !p.cwd) return null;
+      if (!helper || !p?.branch || !p.cwd) return null;
       const machine = machineOf.get(a.space) ?? null;
       return { key: `${machine ?? ""}\n${p.cwd}`, cwd: p.cwd, machine, branch: p.branch };
     };
-    // A rack too for each command an agent has running in the background (claude.js).
+    // A rack too for each command an agent has running in the background (withTasks).
     const commands = (here) => here.flatMap((a) => (a.commands ?? []).map((c, i) => (
       { address: `${a.address}/${c.id ?? i}`, pane: a.pane, tab: a.tab, space: a.space, task: c.title })));
     const room = (s, here) => ({ space: s, agents: here, terms: [...(termsBySpace.get(s.id) ?? []), ...commands(here)], lamps: here.map((a) => Boolean(repo(a))), color: spaceColor(s) });
@@ -715,7 +712,8 @@ export default class OfficeRooms extends View {
   // Looks at each agent's repository's git status now and then (not while the
   // window is in the background, after the first look), without taking git's locks.
   pollGit(cx) {
-    if (this.gitBusy || (window()?.active === false && this.gitKey !== undefined)) return;
+    const readGit = core()?.git;
+    if (!readGit || this.gitBusy || (window()?.active === false && this.gitKey !== undefined)) return;
     const { list, repo } = this.plan();
     const want = new Map();
     for (const a of list) {
@@ -727,11 +725,8 @@ export default class OfficeRooms extends View {
     cx.spawn(async (cx) => {
       const next = {};
       await Promise.all([...want.values()].map(async (r) => {
-        try {
-          const out = await exec("git", ["--no-optional-locks", "status", "--porcelain=v2", "--branch"],
-            { cwd: r.cwd, on: r.machine, timeout: 8000 });
-          if (out.code === 0) next[r.key] = parseGit(out.stdout);
-        } catch { /* No git there, or the machine is away: the lamp stays gray. */ }
+        const g = await readGit(exec, r.cwd, r.machine);
+        if (g) next[r.key] = g; // else no git there, or the machine is away: the lamp stays gray
       }));
       this.gitBusy = false;
       const key = JSON.stringify(next);
@@ -1908,7 +1903,7 @@ export default class OfficeRooms extends View {
     // People.
     // rel: pos is inside a box of its own (the pod's window), not the scene.
     const reports = new Map(terminals().map((t) => [t.address, t.report]));
-    const ocShells = shared(SHELLS) ?? {};
+    const ocShells = fromCore(SHELLS) ?? {};
     const waiting = (a) => a.status === "working"
       && Boolean(a.waiting || ocShells[a.address] || SHELL_MSG.test(reports.get(a.address)?.msg ?? ""));
     // A festive hat over whoever's picture `who` is, when one fits: heads hardly move, so

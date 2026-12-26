@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { claudeTasks } from "../claude.js";
+import { claudeTasks } from "../../ujell-core/claude.js";
 import { changes } from "../claude-hook.mjs";
 
 const session_id = "11112222-3333-4444-5555-666677778888";
@@ -52,11 +52,8 @@ test("titles are cut without splitting a character", () => {
   assert.equal(JSON.parse(change.slice(change.indexOf("=") + 1)).title, "🙂".repeat(80));
 });
 
-test("lists a Claude terminal's tasks, subagents first; a command doesn't count as working", () => {
-  const labels = { where: "x", [key("a9")]: label("shell", "Dev server"), [key("b1")]: label("subagent", "Find it"), [key("c")]: "broken", [key("d")]: "null" };
-  const terminals = [{ address: "host/t1", labels }, { address: "t2", labels }, { address: "t3" }];
-  const agents = [{ address: "host/t1", app: "claude-code" }, { address: "t2", app: "opencode" }, { address: "t3", program: { key: "claude" } }];
-  const result = claudeTasks(terminals, agents);
-  assert.deepEqual([...result.keys()], ["host/t1"]);
-  assert.deepEqual(result.get("host/t1").map((j) => [j.title, j.status]), [["Find it", "working"], ["Dev server", "idle"]]);
+test("ujell core reads what the hook writes", () => {
+  const [change] = changes(event("SubagentStart", { agent_id: "a1", agent_type: "Explore" }), {});
+  const at = change.indexOf("=");
+  assert.deepEqual(claudeTasks({ [change.slice(0, at)]: change.slice(at + 1) }).map((t) => [t.kind, t.title]), [["subagent", "Explore"]]);
 });

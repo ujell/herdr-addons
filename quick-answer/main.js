@@ -31,8 +31,10 @@ export default class QuickAnswer extends View {
   }
 
   list() {
-    // The subagents are told by the spaces-agents mod; without it, their tabs have lines too.
-    return waiting(agents(), terminals(), onScreen(spaces(), panes()), shared("opencode.subagents"));
+    // The subagents are told by the ujell-core mod; without it, their tabs have lines too. What it
+    // told outlives it, so an old one mustn't hide an agent that waits.
+    const core = globalThis.ujellCore, runs = core?.api === 1 && Date.now() - core.beat < 60000;
+    return waiting(agents(), terminals(), onScreen(spaces(), panes()), runs ? shared("opencode.subagents") : undefined);
   }
 
   // Closes the terminal once its agent works again, ended, or is on screen in the main area.

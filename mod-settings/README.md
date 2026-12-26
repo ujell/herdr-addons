@@ -18,6 +18,7 @@ shows which ones are ready and which still need something.
 | **Mod updates** | Whether it shows; the folder of your checkout. |
 | **Remote clients** | Whether it shows; names for addresses, and the line along its top. |
 | **OpenCode config** | Opens its dialog. |
+| **ujell core** | Whether it runs; which mods use it. |
 | **Shortcuts** | Keys for this panel, quick answer, the office and the OpenCode dialog. |
 
 Each of the office's festive days has its own switch, and can be looked at any time:
@@ -25,6 +26,11 @@ Each of the office's festive days has its own switch, and can be looked at any t
 ![The festive days as a list of switches, with Halloween shown now](../docs/mod-settings-office.png)
 
 It sets up mods that are installed; it doesn't install or update them.
+
+Turning on a mod that uses [ujell core](../ujell-core/README.md) turns the core on
+too, if it is installed. **Where was I?** can't work without it, so it isn't turned
+on when the core is missing, and the core stays on as long as it is. The others work
+without it, and their tab says what the core would add.
 
 ## Where changes go
 

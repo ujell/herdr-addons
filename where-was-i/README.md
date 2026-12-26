@@ -35,7 +35,8 @@ Click the heading to fold the panel; drag its top edge to change its height.
 
 ## Where it comes from
 
-Everything is read from this computer and stays on it. No AI model is used.
+Everything is read from this computer and stays on it. No AI model is used. The
+[ujell core](../ujell-core/README.md) mod does the reading:
 
 - **Claude Code:** the end of `.claude/history.jsonl` in the home folder, and of
   the newest conversations' transcripts for their titles.
@@ -67,7 +68,15 @@ Limits:
 
 ## Install
 
-Use Herdr 0.1.21 or newer. From the root of the checkout, run the commands for
+What is needed:
+
+| For | You need |
+|---|---|
+| The panel | Herdr 0.1.21 or newer, and [a layout that shows it](#setup) |
+| The list | **[ujell core](../ujell-core/README.md#install), installed and in the same layout.** Without it the panel only says that it needs it |
+| Branches and uncommitted files | `git` on the PATH |
+
+The first two rows are a must. From the root of the checkout, run the commands for
 your OS. They stop if the mod is already installed.
 
 **macOS / Linux**

@@ -2,8 +2,8 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import {
-  addMod, bindKey, blockOf, hasFilesButton, hasToken, keyOf, pathTo, propsOf, readDecorations, readHost, readKey, readLocation, removeMod, setProps, statusOf,
-  switchOff, withFilesButton, withToken,
+  addMod, bindKey, blockOf, hasFilesButton, hasToken, keepsOn, keyOf, pathTo, propsOf, readDecorations, readHost, readKey, readLocation, removeMod, setProps, statusOf,
+  switchOff, turnOn, withFilesButton, withToken,
 } from "../model.js";
 import { EXTRAS, OCCASIONS } from "../../office-rooms/calendar.js";
 
@@ -98,9 +98,47 @@ test("where was I goes under the spaces, whichever panel shows them", () => {
     assert.equal(JSON.stringify(tree), before);
     addMod(tree, "where-was-i", kept);
     assert.deepEqual(propsOf(tree, "where-was-i"), { days: 30 });
-    assert.equal(statusOf("where-was-i", { installed: new Set(["where-was-i"]), tree, token: false }).state, "ready");
   }
   assert.match(addMod({ id: "root", type: "block", content: { mod: "win98" } }, "where-was-i"), /This layout has no/);
+});
+
+test("a mod that needs ujell core brings it along, and holds on to it", () => {
+  const tree = layout(), both = new Set(["where-was-i", "ujell-core"]);
+  const status = (installed) => statusOf("where-was-i", { installed, tree, token: false });
+  assert.match(turnOn(tree, "where-was-i", new Set(["where-was-i"])), /install that first/);
+  assert.deepEqual(tree, layout());
+  assert.equal(turnOn(tree, "where-was-i", both), null);
+  assert.deepEqual(ids(at(tree, "tabs-row")), ["tabs", "ujell-core"]);
+  assert.equal(status(both).state, "ready");
+  assert.match(keepsOn(tree, "ujell-core"), /Where was I\? can't work without it/);
+  assert.equal(keepsOn(tree, "where-was-i"), null);
+  // Taken out by hand.
+  removeMod(tree, "ujell-core");
+  assert.deepEqual(status(both), { state: "setup", text: "Needs ujell core" });
+  removeMod(tree, "where-was-i");
+  assert.equal(keepsOn(tree, "ujell-core"), null);
+  assert.deepEqual(tree, layout());
+});
+
+test("a mod that only gains from ujell core works without it", () => {
+  for (const mod of ["spaces-agents", "quick-answer", "office-rooms"]) {
+    const alone = layout(), installed = new Set([mod]);
+    assert.equal(turnOn(alone, mod, installed), null);
+    assert.equal(blockOf(alone, "ujell-core"), null);
+    assert.deepEqual(statusOf(mod, { installed, tree: alone, token: false }), { state: "ready", text: "Ready; ujell core adds more" });
+    const tree = layout();
+    installed.add("ujell-core");
+    assert.equal(turnOn(tree, mod, installed), null);
+    assert.ok(blockOf(tree, "ujell-core"));
+    assert.equal(statusOf(mod, { installed, tree, token: false }).text, "Ready");
+    assert.equal(keepsOn(tree, "ujell-core"), null);
+  }
+});
+
+test("ujell core goes anywhere when there is no tab bar", () => {
+  const tree = { id: "root", type: "column", children: [{ id: "main", type: "block", content: { tab: "active" } }] };
+  assert.equal(addMod(tree, "ujell-core"), null);
+  assert.deepEqual(ids(tree), ["main", "ujell-core"]);
 });
 
 test("adding twice changes nothing", () => {

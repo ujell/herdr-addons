@@ -2,25 +2,26 @@
 // each space's agents beneath it. Stable colored avatars, worktrees under their
 // checkout, grouped by machine when more than one is known. After a space's name,
 // the repo its first terminal is in now, only where unusual: branch, ahead/behind.
-// Under it, its agents with their status, their sub-agents, the OpenCode
-// subagents OpenCode reports for them, and what Claude Code runs besides its turn
-// (told by claude-hook.mjs). Click a space to switch, an agent to focus
-// it, an OpenCode subagent to open it; right-click a space for its menu, drag to
-// reorder, the chevron folds its agents, the clock lists its past conversations.
+// Under it, its agents with their status and their sub-agents. Click a space to
+// switch, an agent to focus it; right-click a space for its menu, drag to reorder,
+// the chevron folds its agents.
+//
+// With ujell core running, also: the OpenCode subagents OpenCode reports for an
+// agent (click one to open it) and its model, what Claude Code runs besides its
+// turn (told by claude-hook.mjs), and the clock that lists a space's past conversations.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, agents, terminals, run, openOverlay, exec, hc, home, checking, theme, shared, setShared, watchFolder, window, layout } from "herdr";
-import { childViewers, machineOf, matchJobs, modelLabel, readJobs, terminalModel, terminalSession } from "./opencode.js";
-import { openTerminal, readHistory } from "./history.js";
-import { claudeTasks } from "./claude.js";
+import { spaces, machines, panes, agents, terminals, run, openOverlay, exec, hc, home, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+
+// The ujell-core mod while it runs, else null: see ../ujell-core/core.js.
+const core = () => { const c = globalThis.ujellCore; return c?.api === 1 && Date.now() - c.beat < 60000 ? c : null; };
 
 // Past conversations shown under a space before "Show more".
 const RECENT = 8;
 // What a Claude Code agent has running, listed under it before "N more running".
 const TASKS = 5;
 
-const NO_JOBS = { jobs: [], records: {}, sessions: [], active: null };
 const isOpencode = (a) => a.app === "opencode" || a.program?.key === "opencode";
 
 function find(node, id) {
@@ -93,22 +94,6 @@ export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
-// Shared with other mods (the office):
-// { [parent terminal address]: [{ id, title, agent, status, viewer }] }; viewer: the
-// terminal of the tab opened on that subagent, or null.
-const SUBAGENTS = "opencode.subagents";
-// Each OpenCode terminal's model ("provider/model"), for the office rooms' outfits.
-const MODELS = "opencode.models";
-// When each OpenCode terminal's session started (ms), for the office's desks.
-const STARTED = "opencode.started";
-// How many tokens each OpenCode terminal's session has used, for the same desks.
-const TOKENS = "opencode.tokens";
-// OpenCode terminals running a shell command right now ({ address: true }), so the
-// office can show them waiting on it rather than thinking.
-const SHELLS = "opencode.shells";
-// How each OpenCode terminal's last turn ended, for the office: { address: { since, error } },
-// error null or { kind: "limit" | "error", message, at }; since: the agent state it is about.
-const ERRORS = "opencode.errors";
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 // The most urgent of some statuses, idle not counting.
 const urgent = (statuses) => statuses.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
@@ -198,18 +183,10 @@ export default class Spaces extends View {
     try { this.agentsFolded = new Set(JSON.parse(localStorage.getItem("spaces.agentsFolded") ?? "[]")); } catch { this.agentsFolded = new Set(); }
     this.crew = new Map(); // space -> its top-level agents, rebuilt each render
     this.past = new Map(); // space -> its shown past conversations: { items (null: loading), failed, all }
+    this.core = null; // the core, as of this render
     this.ocJobs = new Map(); // parent terminal address -> its OpenCode subagent jobs
-    // Per machine (null: this one): its OpenCode's jobs, the command that reached it, failures.
-    this.oc = new Map();
-    this.ocBinary = new Map();
-    this.ocSessions = new Map(); // per machine: its sessions, kept between looks (see readJobs)
-    this.ocLooks = new Map(); // per machine: how its terminals' last turns ended (see readJobs)
-    this.ocStates = null; // the OpenCode agents' states at the last look
-    this.ocErrors = [];
-    if (!checking()) {
-      this.refreshOpencode(cx);
-      cx.timer.every(3000, (cx) => this.refreshOpencode(cx));
-    }
+    this.claudeJobs = new Map(); // terminal address -> what Claude Code has running there
+    this.news = null; // the core's last look at OpenCode this has drawn, null without a core
     this.refreshMachines(cx);
     // How long each agent has been in its state.
     cx.timer.every(30000, (cx) => cx.notify());
@@ -224,13 +201,9 @@ export default class Spaces extends View {
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const due = this.due(now, sp, panes());
     if (due.size) this.refreshGit(due, cx);
-    if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now)) cx.notify();
-    // A turn that just ended may have failed: look now, not at the next poll.
-    if (!this.ocLoading && this.ocStates !== null && window()?.active && this.ocStates !== this.opencodeStates()) this.refreshOpencode(cx);
-  }
-
-  opencodeStates() {
-    return agents().filter(isOpencode).map((a) => `${a.address} ${a.since}`).join("\n");
+    const news = core()?.opencode.at ?? null;
+    if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now) || news !== this.news) cx.notify();
+    this.news = news;
   }
 
   // Places whose git could have changed: new ones (a new space, a cd), where a
@@ -283,135 +256,20 @@ export default class Spaces extends View {
     return [key, ...(repo ? [...keys].filter((k) => this.git[k]?.repo === repo) : [])];
   }
 
-  // OpenCode's running subagents, on the machines running an OpenCode terminal.
-  // One look at a time, and none while the window is in the background (it catches
-  // up within a poll of coming back).
-  refreshOpencode(cx) {
-    cx.spawn(async (cx) => {
-      if (this.ocLoading || !window()?.active) return;
-      this.ocLoading = true;
-      try {
-        this.ocStates = this.opencodeStates();
-        const list = agents().filter(isOpencode);
-        const addresses = list.map((a) => a.address);
-        const since = Object.fromEntries(list.map((a) => [a.address, a.since ?? null]));
-        // A machine the list already shows as away isn't asked (or reported) again;
-        // until the list has loaded, no other machine is.
-        const away = (m) => !this.machinesKnown || this.machines.some((k) => k.name === m && k.state !== "connected");
-        const others = [...new Set(addresses.map(machineOf))].filter((m) => !m || !away(m));
-        const results = await Promise.all(others.map(async (machine) => {
-          if (!this.ocSessions.has(machine)) this.ocSessions.set(machine, new Map());
-          if (!this.ocLooks.has(machine)) this.ocLooks.set(machine, new Map());
-          try {
-            const data = await readJobs((command, args, options) => command === "hc" ? hc(args) : exec(command, args, { ...options, on: machine }),
-              addresses, machine ? "" : home(), { machine, binary: this.ocBinary.get(machine), cache: this.ocSessions.get(machine),
-                since, looks: this.ocLooks.get(machine) });
-            if (data.binary) this.ocBinary.set(machine, data.binary);
-            return { machine, data, error: null };
-          } catch (error) { return { machine, data: NO_JOBS, error: String(error) }; }
-        }));
-        this.oc = new Map(results.map((r) => [r.machine, r.data]));
-        this.ocErrors = results.filter((r) => r.error).map((r) => r.machine);
-        this.publish();
-      } finally { this.ocLoading = false; cx.notify(); }
-    });
-  }
-
-  // Each OpenCode terminal's subagent jobs, matched only where exactly one terminal holds the root session.
-  matchOpencode(list) {
-    const out = new Map();
-    for (const [machine, d] of this.oc) {
-      for (const [address, jobs] of matchJobs(d.jobs, d.sessions, d.records, list, d.active, machine)) out.set(address, jobs);
-    }
-    return out;
-  }
-
-  // Other mods (the office) show the subagents too; written only when they change.
-  publish() {
-    const out = {};
-    for (const [address, jobs] of this.matchOpencode(agents()))
-      out[address] = jobs.map((j) => ({ id: j.id, title: j.title, agent: j.agent ?? null, status: j.status, viewer: j.viewer ?? null }));
-    const text = JSON.stringify(out);
-    if (text !== this.published) {
-      this.published = text;
-      setShared(SUBAGENTS, out);
-    }
-    const models = {}, started = {}, used = {};
-    for (const a of agents()) {
-      if (!isOpencode(a)) continue;
-      const d = this.ocFor(a.address);
-      const m = terminalModel(a.address, d.records, d.sessions);
-      const full = [m?.providerID, m?.id].filter(Boolean).join("/");
-      if (full) models[a.address] = full;
-      const session = terminalSession(a.address, d.records, d.sessions);
-      const created = session?.time?.created;
-      if (Number.isFinite(created)) started[a.address] = created;
-      const t = session?.tokens;
-      const total = t ? (t.input ?? 0) + (t.output ?? 0) + (t.reasoning ?? 0) + (t.cache?.read ?? 0) + (t.cache?.write ?? 0) : 0;
-      if (total > 0) used[a.address] = total;
-    }
-    // Rounded to thousands, so it isn't written on every message.
-    for (const k of Object.keys(used)) used[k] = Math.round(used[k] / 1000) * 1000;
-    const usedText = JSON.stringify(used);
-    if (usedText !== this.publishedTokens) {
-      this.publishedTokens = usedText;
-      setShared(TOKENS, used);
-    }
-    const startedText = JSON.stringify(started);
-    if (startedText !== this.publishedStarted) {
-      this.publishedStarted = startedText;
-      setShared(STARTED, started);
-    }
-    const modelText = JSON.stringify(models);
-    if (modelText !== this.publishedModels) {
-      this.publishedModels = modelText;
-      setShared(MODELS, models);
-    }
-    const shells = {};
-    for (const d of this.oc.values()) Object.assign(shells, d.shells ?? {});
-    const shellText = JSON.stringify(shells);
-    if (shellText !== this.publishedShells) {
-      this.publishedShells = shellText;
-      setShared(SHELLS, shells);
-    }
-    const errors = {};
-    for (const d of this.oc.values()) Object.assign(errors, d.errors ?? {});
-    const errorText = JSON.stringify(errors);
-    if (errorText !== this.publishedErrors) {
-      this.publishedErrors = errorText;
-      setShared(ERRORS, errors);
-    }
-  }
-
-  ocFor(address) {
-    return this.oc.get(machineOf(address)) ?? NO_JOBS;
-  }
-
-  // How to start OpenCode for a viewer tab. Elsewhere the command found for the API may
-  // be relative to that machine's home, so reuse what the parent was started with.
-  opencodeCommand(address) {
-    const machine = machineOf(address);
-    if (!machine) return this.opencodeFor(null);
-    const first = this.ocFor(address).records[address]?.foreground?.argv?.[0];
-    return /(?:^|[/\\])opencode(?:\.exe|\.cmd)?$/i.test(first ?? "") ? first : "opencode";
-  }
-
-  // The same without a terminal to go by.
-  opencodeFor(machine) {
-    return (!machine && this.ocBinary.get(null)) || "opencode";
-  }
-
+  // An OpenCode model in short, or null when there is none to show.
   modelBadge(t, model) {
+    const label = this.core?.opencode.modelLabel(model);
+    if (!label) return null;
     const full = [model?.providerID, model?.id].filter(Boolean).join("/");
     // It gives way before the name does.
     return div().flex_initial().min_w(24).max_w(110).truncate().px(5).py(1).rounded(4)
       .bg(t.raised).text_size(10).text_color(t.muted).tooltip(full)
-      .child(modelLabel(model));
+      .child(label);
   }
 
   refreshMachines(cx) {
     cx.spawn(async cx => {
-      try { const r = await hc(["machine", "ls", "--json"]); if (r.code === 0) { this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary); this.machinesKnown = true; } } catch {}
+      try { const r = await hc(["machine", "ls", "--json"]); if (r.code === 0) { this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary); } } catch {}
       cx.notify();
     });
   }
@@ -711,17 +569,19 @@ export default class Spaces extends View {
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     this.terms = terminals();
     this.now = Date.now();
-    this.ocJobs = this.matchOpencode(list);
-    this.claudeJobs = claudeTasks(this.terms, list);
+    this.core = core();
+    const oc = this.core?.opencode;
+    this.ocJobs = oc?.jobs(list) ?? new Map();
+    this.claudeJobs = this.core?.claude.byTerminal(this.terms, list) ?? new Map();
     // A tab viewing an OpenCode subagent shows as that subagent, under its parent.
-    const viewers = childViewers(this.ocJobs);
+    const viewers = oc?.viewers(this.ocJobs) ?? new Set();
     // OpenCode's session status wins when a terminal keeps a stale "working"
     // after its session stopped. Blocked and done stay.
     list = list.map((a) => {
-      const d = this.ocFor(a.address);
-      if (!d.active) return a;
-      const session = terminalSession(a.address, d.records, d.sessions);
-      return session && a.status === "working" && !d.active[session.id] ? { ...a, status: "idle" } : a;
+      const active = oc?.of(a.address).active;
+      if (!active || a.status !== "working") return a;
+      const session = oc.session(a.address);
+      return session && !active[session.id] ? { ...a, status: "idle" } : a;
     });
     // A kept sub-agent (one with a pane) is in agents() too: it shows under its parent.
     const nested = new Set(list.flatMap((a) => this.tree(a.address).map((s) => s.t.address)));
@@ -788,7 +648,8 @@ export default class Spaces extends View {
 
   // Shows or hides a space's past conversations, read anew each time they're shown.
   togglePast(w, cx) {
-    if (this.past.delete(w.id)) return cx.notify();
+    if (this.past.delete(w.id) || !this.core) return cx.notify();
+    const { history, opencode } = this.core;
     const state = { items: null, failed: [], all: false };
     this.past.set(w.id, state);
     cx.notify();
@@ -797,8 +658,8 @@ export default class Spaces extends View {
     const folders = [w.folder || (machine ? "" : home()), ...panes().filter((p) => tabs.has(p.tab)).map((p) => p.cwd)];
     cx.spawn(async (cx) => {
       try {
-        Object.assign(state, await readHistory((command, args, options) => exec(command, args, { ...options, on: machine }),
-          folders, { machine, home: home(), binary: this.ocBinary.get(machine) }));
+        Object.assign(state, await history.inFolders((command, args, options) => exec(command, args, { ...options, on: machine }),
+          folders, { machine, home: home(), binary: opencode.binaries.get(machine) }));
       } catch { Object.assign(state, { items: [], failed: ["past conversations"] }); }
       cx.notify();
     });
@@ -806,17 +667,18 @@ export default class Spaces extends View {
 
   pastRows({ w, tree }, t) {
     const state = this.past.get(w.id);
-    if (!state) return [];
+    if (!state || !this.core) return [];
+    const { history, opencode } = this.core;
     const pad = tree ? 52 : 35;
     const note = (text) => h_flex().pl(pad).pr(8).h(24).flex_none().items_center().text_size(11).text_color(t.dim).child(div().min_w(0).truncate().child(text));
     if (!state.items) return [note("Loading past conversations…")];
-    const list = agents(), oc = this.oc.get(w.machine ?? null) ?? NO_JOBS;
+    const list = agents(), oc = opencode.on(w.machine);
     const shown = state.all ? state.items : state.items.slice(0, RECENT);
     const more = state.items.length - shown.length;
     return [
       note(state.items.length ? "Past conversations" : "No past conversations in this folder"),
       ...(state.failed.length ? [note(`Couldn't read ${state.failed.join(" or ")}`)] : []),
-      ...shown.map((item) => this.pastRow(item, w, openTerminal(item, w, list, oc, clean), t, pad)),
+      ...shown.map((item) => this.pastRow(item, w, history.openTerminal(item, w, list, oc, clean), t, pad)),
       ...(more > 0 ? [h_flex().id(`past-more-${w.id}`).pl(pad).pr(8).h(24).flex_none().items_center().rounded(8).text_size(11.5).text_color(t.dim)
         .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_click((_e, cx) => { state.all = true; cx.notify(); })
@@ -833,7 +695,7 @@ export default class Spaces extends View {
         if (open) return run("pane.focus", { terminal: open });
         // Claude finds a conversation only from the folder it was started in.
         run("tab.new", { space: w.id, folder: item.folder,
-          argv: item.app === "claude" ? ["claude", "--resume", item.id] : [this.opencodeFor(w.machine ?? null), "--session", item.id] });
+          argv: item.app === "claude" ? ["claude", "--resume", item.id] : [this.core?.opencode.command(w.machine) ?? "opencode", "--session", item.id] });
         this.past.delete(w.id);
         cx.notify();
       })
@@ -863,15 +725,14 @@ export default class Spaces extends View {
   agentRow(a, t, pad) {
     const pic = icon(a.program, 14, t.foreground);
     const quiet = a.status === "idle" && !a.focused;
-    const d = this.ocFor(a.address);
-    const model = isOpencode(a) ? terminalModel(a.address, d.records, d.sessions) : null;
+    const badge = isOpencode(a) ? this.modelBadge(t, this.core?.opencode.model(a.address)) : null;
     return h_flex().id(`agent-${a.address}`).pl(pad).pr(8).h(26).flex_none().gap(8).items_center().rounded(8).text_size(12.5)
       .when(a.focused, (el) => el.bg(t.raised))
       .cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click(() => run("pane.focus", { pane: a.pane }))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_1().min_w(SIDE_MIN).truncate().text_color(quiet ? t.muted : t.foreground).child(this.labels.get(a.address) ?? ""))
-      .when(Boolean(modelLabel(model)), (el) => el.child(this.modelBadge(t, model)))
+      .when(Boolean(badge), (el) => el.child(badge))
       .when(a.since != null, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(this.now - a.since))))
       .child(statusMark(t, a.status));
   }
@@ -894,6 +755,7 @@ export default class Spaces extends View {
   // An OpenCode subagent job. A click focuses its viewer tab, or opens one in the
   // parent's space; that tab is interactive, like any OpenCode session.
   opencodeRow(j, parent, t, pad) {
+    const badge = this.modelBadge(t, j.model);
     return h_flex().id(`agent-oc-${j.id}`).pl(pad + 4).pr(8).h(24).flex_none().gap(7).items_center().rounded(8).text_size(12)
       .cursor_pointer().hover((el) => el.bg(t.hover))
       .tooltip(j.viewer ? "Show this subagent's tab" : "Open subagent in an OpenCode tab")
@@ -901,11 +763,11 @@ export default class Spaces extends View {
         if (j.viewer) return run("pane.focus", { terminal: j.viewer });
         if (!j.sessionID || !j.folder) return;
         run("tab.new", { space: parent.space, folder: j.folder,
-          name: `Subagent: ${j.title}`, argv: [this.opencodeCommand(parent.address), "--session", j.sessionID] });
+          name: `Subagent: ${j.title}`, argv: [this.core?.opencode.commandOf(parent.address) ?? "opencode", "--session", j.sessionID] });
       })
       .child(div().flex_none().text_color(t.dim).child("└"))
       .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(j.title || j.agent || "subagent"))
-      .when(Boolean(modelLabel(j.model)), (el) => el.child(this.modelBadge(t, j.model)))
+      .when(Boolean(badge), (el) => el.child(badge))
       .when(j.outcome === "interrupted", (el) => el.child(div().flex_none().text_size(10).text_color(t.dim).child("Stopped")))
       .when(j.outcome === "failed", (el) => el.child(div().flex_none().text_size(10).text_color(t.blocked).child("Failed")))
       .when(j.outcome === "succeeded", (el) => el.child(div().flex_none().text_size(10).text_color(t.dim).child("Done")))
@@ -1003,7 +865,7 @@ export default class Spaces extends View {
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
           // Only where it's likely wanted, so it isn't on every row.
-          .when(on || !crew || this.past.has(w.id), (el) => el.child(this.pastButton(w, t)))
+          .when(Boolean(this.core) && (on || !crew || this.past.has(w.id)), (el) => el.child(this.pastButton(w, t)))
           .when(Boolean(crew), (el) => el.child(this.agentsFold(w, t, crew))),
       );
   }
@@ -1040,6 +902,7 @@ export default class Spaces extends View {
     }
     if (changed) setShared("space.colors", kept);
     if (!collapsed) this.gatherAgents();
+    const failed = this.core?.opencode.failed ?? [];
     const list = this.grouped(t, collapsed);
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find(p => p.active)?.id;
@@ -1051,9 +914,9 @@ export default class Spaces extends View {
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
-        .when(!collapsed, el => el.child(div().flex_1().min_w(0).truncate().child(!this.ocErrors.length ? "Spaces and agents"
-          : this.ocErrors.every(m => m === null) ? "Spaces and agents · OpenCode unavailable"
-          : `Spaces and agents · OpenCode unavailable: ${this.ocErrors.map(m => m ?? "this computer").join(", ")}`)))
+        .when(!collapsed, el => el.child(div().flex_1().min_w(0).truncate().child(!failed.length ? "Spaces and agents"
+          : failed.every(m => m === null) ? "Spaces and agents · OpenCode unavailable"
+          : `Spaces and agents · OpenCode unavailable: ${failed.map(m => m ?? "this computer").join(", ")}`)))
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)

@@ -2,13 +2,16 @@
 // still runs or ended with yesterday's shutdown. Click one to go there or continue it; leave a
 // note on it, put it away until tomorrow, or tick it off.
 //
-// Conversations are read from what Claude Code and OpenCode keep themselves. This mod keeps only
-// what they don't: how an agent left off, your notes, and what you put away.
+// Conversations are read from what Claude Code and OpenCode keep themselves, by the ujell-core mod:
+// without it there is no list. This mod keeps only what those programs don't: how an agent left
+// off, your notes, and what you put away.
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState } from "gpui-base";
 import { agents, checking, exec, home, layout, panes, props, run, setShared, shared, spaces, terminals, theme, window } from "herdr";
-import { readClaude, readGit, readOpencode } from "./history.js";
 import { DAYS, FOREVER, ago, dayOf, describeAgents, gitMarks, gitText, leftOff, openAgents, projects, remember, tomorrow } from "./model.js";
+
+// The ujell-core mod while it runs, else null: see ../ujell-core/core.js.
+const core = () => { const c = globalThis.ujellCore; return c?.api === 1 && Date.now() - c.beat < 60000 ? c : null; };
 
 const SEEN = "where-was-i.seen"; // how agents left off (see remember)
 const KEPT = "where-was-i.kept"; // { notes, hidden, folded: the open height while folded }
@@ -34,7 +37,9 @@ export default class WhereWasI extends View {
   init(_props, cx) {
     this.claude = [];
     this.opencode = [];
-    this.memory = {}; // see readClaude
+    this.waited = false; // for the core, which may start after this
+    this.had = false; // a core, at the last look
+    this.memory = {}; // see readClaude in ../ujell-core/history.js
     this.command = null; // the one that reached OpenCode
     this.failed = [];
     this.git = {}; // folder -> { branch, changed } or null
@@ -50,7 +55,13 @@ export default class WhereWasI extends View {
     this.width = Infinity;
     this.minute = 0;
     if (checking()) return;
-    this.load(cx, true);
+    cx.spawn(async (cx) => {
+      for (let i = 0; i < 30 && !core(); i++) await cx.sleep(100);
+      this.waited = true;
+      this.had = Boolean(core());
+      this.load(cx, true);
+      cx.notify();
+    });
     cx.timer.every(LOOK_MS, (cx) => this.look(cx));
   }
 
@@ -69,6 +80,13 @@ export default class WhereWasI extends View {
   // Remembers how the agents are doing, so it's known after a crash too, and reads the
   // conversations again after a change or a while.
   look(cx) {
+    if (!this.waited) return;
+    const has = Boolean(core());
+    if (has !== this.had) {
+      this.had = has;
+      this.load(cx, true);
+      cx.notify();
+    }
     const live = this.live(), now = Date.now();
     const seen = shared(SEEN) ?? {};
     const next = remember(seen, openAgents(this.conversations(), live), live, now);
@@ -90,14 +108,16 @@ export default class WhereWasI extends View {
 
   // One look at a time. OpenCode is asked less often: each time starts a program.
   load(cx, askOpencode) {
-    if (this.loading) return;
+    const c = core();
+    if (this.loading || !c) return;
+    const { history, git: readGit } = c;
     this.loading = true;
     cx.spawn(async (cx) => {
       const before = JSON.stringify([this.claude, this.opencode, this.failed, this.git, this.loaded]);
       try {
         const [claude, opencode] = await Promise.allSettled([
-          readClaude(exec, home(), this.memory, { deep: props()?.days === FOREVER }),
-          askOpencode ? readOpencode(exec, home(), this.command) : null,
+          history.claude(exec, home(), this.memory, { deep: props()?.days === FOREVER }),
+          askOpencode ? history.opencode(exec, home(), this.command) : null,
         ]);
         if (claude.status === "fulfilled") this.claude = claude.value;
         if (opencode.status === "fulfilled" && opencode.value) {
@@ -114,7 +134,10 @@ export default class WhereWasI extends View {
         cx.notify();
         const folders = this.rows().filter((r) => !r.machine && !r.away).slice(0, GIT_ROWS).map((r) => r.folder);
         const git = {};
-        for (const folder of new Set(folders)) git[folder] = await readGit(exec, folder);
+        for (const folder of new Set(folders)) {
+          const g = await readGit(exec, folder);
+          git[folder] = g && { branch: g.branch, changed: g.changes + g.conflicts, ahead: g.ahead, behind: g.behind };
+        }
         this.git = git;
       } finally {
         this.loading = false;
@@ -309,7 +332,8 @@ export default class WhereWasI extends View {
     if (this.width < RAIL_PX) {
       return root.child(h_flex().w_full().h(HEAD_PX).items_center().justify_center().child(this.icon(t, "clock", 14)));
     }
-    const all = this.rows(), away = all.filter((r) => r.away), shown = all.filter((r) => !r.away);
+    const missing = this.waited && !core();
+    const all = missing ? [] : this.rows(), away = all.filter((r) => r.away), shown = all.filter((r) => !r.away);
     const folded = Boolean(this.kept().folded);
     const note = (text) => div().px(8).py(4).flex_none().text_size(12).line_height("17px").text_color(t.dim).child(text);
     root.child(h_flex().id("wwi-head").w_full().h(HEAD_PX - 1).flex_none().pl(16).pr(10).gap(6).items_center().cursor_pointer()
@@ -319,7 +343,7 @@ export default class WhereWasI extends View {
       .child(this.icon(t, folded ? "chevron-right" : "chevron-down", 11)));
     if (folded) return root;
     return root.child(v_flex().id("wwi-list").flex_1().min_h(0).px(8).pb(12).overflow_y_scroll()
-      .when(!shown.length, (el) => el.child(note(!this.loaded ? "Looking…" : away.length ? "Nothing left: all put away." : props()?.days === FOREVER ? "Nothing yet." : `Nothing in the last ${props()?.days ?? DAYS} days.`)))
+      .when(!shown.length, (el) => el.child(note(missing ? "This list needs the ujell core mod. Install it, and turn it on in ujell's mod set." : !this.loaded ? "Looking…" : away.length ? "Nothing left: all put away." : props()?.days === FOREVER ? "Nothing yet." : `Nothing in the last ${props()?.days ?? DAYS} days.`)))
       .children(this.list(t, shown, now))
       .when(away.length > 0, (el) => el.child(div().id("wwi-away").mt(6).px(8).py(4).flex_none().rounded(8).text_size(11.5).text_color(t.dim)
         .cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.showAway = !this.showAway; cx.notify(); })

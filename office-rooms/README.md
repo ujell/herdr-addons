@@ -18,7 +18,7 @@ It follows your sun, your weather and the calendar:
 - Working agents sit at their desk, and their laptop blinks.
 - Agents that are only waiting on a shell command lean back with their hands
   behind their neck. For OpenCode that's a running shell tool, seen by the
-  [spaces-agents](../spaces-agents/README.md) mod; for Claude Code, a status
+  [ujell core](../ujell-core/README.md) mod; for Claude Code, a status
   saying a shell is still running. An agent whose turn ended (done or idle)
   while a task it started still runs in the background stays at its desk
   that way too, the task in its tooltip: the terminal's records say so, and
@@ -137,8 +137,8 @@ phone; a folder under the books and a pile of books behind the desk; a tall
 stack of paper, a second pile and paper balls on the floor; a higher pile,
 another mug and more paper balls (the desk's flowers make way). An OpenCode
 session counts by its tokens (100k, 400k, 1M, 2.5M, 6M, 15M), from the shared
-`opencode.tokens` key that [Spaces with their
-agents](../spaces-agents/README.md) writes. Other agents count by time (10
+`opencode.tokens` key that [ujell core](../ujell-core/README.md) writes. Other
+agents, and all of them without the core, count by time (10
 and 30 minutes, then 1, 2, 3 and 5 hours) since their session started
 (`opencode.started`) or since the office first saw them, kept in the shared
 `office-rooms.seen` key so a restart doesn't tidy every desk. A demo agent can
@@ -148,13 +148,13 @@ An OpenCode agent's running subagents each get a screen of their own on its
 desk, which grows to make room: the first on the right, the second on the
 left, the third on the right again; with more, a small "+N" shows how many
 more (hover a screen or the badge for what they're doing). They come from the
-shared `opencode.subagents` key that Spaces with their agents writes; a demo
+shared `opencode.subagents` key that ujell core writes; a demo
 agent can give `subagents` as a number or a list of `{ "title", "agent" }`.
 A tab opened on a subagent gets no desk of its own: it's already on its agent's.
 Once the subagent has finished, its screen is off, and goes when you close the tab.
 
-OpenCode's errors come from the shared `opencode.errors` key that Spaces with their
-agents writes. It asks OpenCode after each turn, so an agent waits at its desk for up
+OpenCode's errors come from the shared `opencode.errors` key that ujell core
+writes. It asks OpenCode after each turn, so an agent waits at its desk for up
 to 5 seconds until that is known. On another machine, an agent that is done stays at
 its desk with its error until you've looked. A demo agent that is idle or done can
 have an `error`: `limit` or `error`.
@@ -163,12 +163,13 @@ Claude Code's subagents and workflows get screens the same way, on this machine
 and on others; its background commands get server racks. Claude can't be asked for
 them: the hook of
 [Spaces with their agents](../spaces-agents/README.md#claude-codes-subagents)
-labels Claude's terminal with each, and the office reads those labels. Claude tells
+labels Claude's terminal with each, and ujell core reads those labels. Claude tells
 of its background commands only when its turn ends or a subagent stops, so a rack
 comes, and goes, no sooner than that. An agent whose turn ended stays at its desk
 while a subagent of its own still works.
 
-The git lamp runs `git --no-optional-locks status --porcelain=v2 --branch` in
+The git lamp, which needs ujell core too, runs
+`git --no-optional-locks status --porcelain=v2 --branch` in
 each agent's folder every 15 seconds (on that agent's machine, through Herdr,
 for other machines), and only while the window is active after the first
 look. It needs `git` on the machine's PATH; it takes no locks, so it doesn't
@@ -185,8 +186,8 @@ What is needed:
 | For | You need |
 |---|---|
 | The office | Herdr 0.1.21 or newer, and [a layout that shows it](#setup) |
-| OpenCode's subagents, errors and model outfits | [Spaces with their agents](../spaces-agents/README.md) in the layout; without it, OpenCode agents have no screens for subagents and plain clothes, and just leave when their model gives an error |
-| Claude Code's subagents and background commands | That mod's [five hooks in Claude's settings](../spaces-agents/README.md#claude-codes-subagents), on each machine Claude runs on; without them these screens and racks never appear, and nothing says so |
+| Git lamps, and OpenCode's subagents, errors and model outfits | [ujell core](../ujell-core/README.md) in the layout; without it there are no lamps, and OpenCode agents have no screens for subagents and plain clothes, and just leave when their model gives an error |
+| Claude Code's subagents and background commands | ujell core, and the [five hooks in Claude's settings](../spaces-agents/README.md#claude-codes-subagents) that come with Spaces with their agents, on each machine Claude runs on; without them these screens and racks never appear, and nothing says so |
 
 Only the first row is a must. From the root of the checkout, run the commands for
 your OS. They stop if the mod is already installed.
@@ -232,8 +233,8 @@ Room colors come from the shared `space.colors` key that a spaces sidebar mod
 sets (as [Spaces with their agents](../spaces-agents/README.md) does); without
 it each space gets a color from its ID.
 
-OpenCode models come from the shared `opencode.models` key that [Spaces with
-their agents](../spaces-agents/README.md) writes. Without that mod, OpenCode
+OpenCode models come from the shared `opencode.models` key that
+[ujell core](../ujell-core/README.md) writes. Without that mod, OpenCode
 agents wear the plain tee. Herdr doesn't say which model a Claude Code agent
 runs, so all of them wear the Claude hoodie.
 
